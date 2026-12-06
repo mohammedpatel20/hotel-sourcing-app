@@ -2,7 +2,9 @@
 
 Plug Media internal. Confidential: never put the client's name in code, repos, prompts or UI. Use `CLIENT` / "Client Portal" everywhere.
 
-Version 1.0 | Owner: Mohammed Patel | Status: Ready to execute
+Version 1.1 | Owner: Mohammed Patel | Status: Ready to execute
+
+**v1.1 changes:** local-first development (whole app runs on one Mac via Docker + local Supabase; nothing goes to cloud until the Local Gate passes, see 3.4). Instagram strategy decided (own account, browser cookies, yt-dlp + instaloader on the Mac, no Playwright scraping, see section 2).
 
 ---
 
@@ -12,6 +14,7 @@ Version 1.0 | Owner: Mohammed Patel | Status: Ready to execute
 2. Every agent reads **only** `CONTEXT.md` plus the files listed under its "Inputs". Nothing else is pasted into its prompt.
 3. Every agent finishes by writing its deliverables to the repo and a 5 to 10 line entry in `HANDOFF.md`. The next agent reads that entry, not the previous agent's conversation.
 4. A task is done only when its "Validation" checks pass.
+5. **Local first.** Every ticket is built and validated against the local stack (section 3.4). Nothing is deployed to any cloud service until the Local Gate (Phase 4) passes.
 
 ---
 
@@ -57,17 +60,21 @@ Version 1.0 | Owner: Mohammed Patel | Status: Ready to execute
 
 ---
 
-## 2. Critical risk to resolve before coding (Phase 0 gate)
+## 2. Instagram access (decided, record as ADR-001)
 
-**Instagram access.** Automated scraping is against Instagram's terms; bot accounts get rate limited or banned. Pick ONE strategy in Phase 0 and record it in `CONTEXT.md`:
+**Decision:** use Mo's own Instagram account through the session already logged in on Mo's Chrome. No bot account, no paid provider, no Playwright scraping.
 
-| Option | Pros | Cons |
-|---|---|---|
-| A. Headless browser with a dedicated logged-in account at human pace (Playwright) | Works today, same method used manually | ToS risk, account bans, needs throttling |
-| B. Third-party data provider (e.g. Apify Instagram scraper) | Fast, no browser to maintain | Paid per request, still a grey area |
-| C. Client Portal supplies candidate reel URLs | Cleanest | Depends on the client |
+| Concern | Decision |
+|---|---|
+| Where it runs | **IG runner** process on Mac, natively (not in Docker: it must read Chrome's cookies). Same in local dev and in production. |
+| Login | `--cookies-from-browser chrome`. No password or cookie file in the repo or env. |
+| List reels | `instaloader` CLI (reel code, caption, cover, duration). |
+| Download | `yt-dlp` CLI, best mp4. |
+| Pace | 3 to 6 s between requests with jitter; daily request budget (start at 300). |
+| Circuit breaker | Any challenge, login prompt or 429: pause all IG jobs for 3 hours, mark runner `paused` on the Jobs page. |
+| Swappable | Behind the `InstagramSource` interface. Fallback if the account is restricted: Graph API Business Discovery (backlog). |
 
-Default if no decision: **B for discovery + A only for download**, behind an `InstagramSource` interface so it can be swapped without touching other code.
+Accepted risk: the account may get temporary "try again later" blocks; the circuit breaker stops before it escalates.
 
 ---
 
@@ -75,34 +82,42 @@ Default if no decision: **B for discovery + A only for download**, behind an `In
 
 ```
                 +--------------------+
-  Mo (browser)  |  QC Dashboard      |  Next.js 15 (Vercel)
-  ------------> |  /hotels /qc /jobs |
+  Mo (browser)  |  QC Dashboard      |  local: Docker (localhost:3000)
+  ------------> |  /hotels /qc /jobs |  cloud: Vercel
                 +---------+----------+
                           | Supabase JS (auth + realtime)
                 +---------v----------+
-                |  Supabase          |  Postgres + Auth + Storage
-                |  tables + queues   |
-                +---------+----------+
-                          | poll jobs table (or pg_notify)
-                +---------v----------+        +------------------+
-                |  Worker service    |------->|  Claude API      |
-                |  Node 20 + ffmpeg  |        |  (vision + tools)|
-                |  + Playwright      |        +------------------+
-                |  (Railway / Cloud  |------->  InstagramSource
-                |   Run container)   |------->  Google Drive + Sheets API
-                +--------------------+
+                |  Supabase          |  local: `supabase start` (Docker)
+                |  Postgres + Auth   |  cloud: Supabase project
+                |  Storage + Realtime|
+                +----+----------+----+
+     claims runner=local |    | claims runner=cloud
+          +--------------v-+ +v-------------------+     +------------------+
+          | IG runner      | | Worker service     |---->|  Claude API      |
+          | Mac, native    | | Node 20 + ffmpeg   |     +------------------+
+          | instaloader    | | local: Docker      |---->  Exporter
+          | yt-dlp         | | cloud: Railway     |       (local folder | Google Drive + Sheets)
+          | Chrome cookies | +--------------------+
+          +----------------+
 ```
 
-**Stack (fixed, do not re-debate):** TypeScript everywhere, pnpm monorepo, Next.js 15 App Router + Tailwind + shadcn/ui, Supabase (Postgres, Auth, Storage, Realtime), Node worker with ffmpeg + Playwright in Docker, Anthropic SDK, Google APIs (service account), Vitest + Playwright Test.
+Only the values in `.env` change between local and cloud. The code, images and migrations are identical.
+
+**Stack (fixed, do not re-debate):** TypeScript everywhere, pnpm monorepo, Next.js 15 App Router + Tailwind + shadcn/ui, Supabase (Postgres, Auth, Storage, Realtime) via Supabase CLI locally, Docker Compose for local web + worker, Node worker with ffmpeg in Docker, IG runner (Node) calling `yt-dlp` and `instaloader` CLIs (the only Python dependency, used as a CLI), Anthropic SDK, Google APIs (service account), Vitest + Playwright Test (UI tests only).
 
 **Repo layout:**
 
 ```
-/apps/web            Next.js dashboard
-/apps/worker         job runner, sourcing agents, ffmpeg
-/packages/shared     types, zod schemas, rules.ts (quotas, rejects), prompts/
-/supabase            migrations, seed.sql
+/apps/web            Next.js dashboard (+ Dockerfile)
+/apps/worker         cloud job runner: runtime agents, ffmpeg, exporter (+ Dockerfile)
+/apps/ig-runner      native Mac process: list reels, download reels
+/packages/shared     types, zod schemas, rules.ts (quotas, rejects), prompts/, google/
+/supabase            config.toml, migrations (incl. storage buckets), seed.sql
+/fixtures            IG listings (JSON), sample reels (gitignored mp4s), LLM replay responses
 /docs                CONTEXT.md, HANDOFF.md, ADR-*.md
+docker-compose.yml   web + worker for local
+.env.example         every env var, with local defaults
+Makefile             up / down / reset / verify / gate
 ```
 
 ### 3.1 Runtime AI agents (inside the product)
@@ -119,6 +134,7 @@ These are the "AI interns". They are pipeline steps, not chatty agents. Each is 
 Deterministic code (no LLM) handles: downloads, ffmpeg trims, file naming, quota allocation, Drive/Sheets upload, retries.
 
 **Token rules for runtime agents:**
+
 - Send images as one contact-sheet grid per call (ffmpeg tile), never one image per message.
 - Thumbnails at 256 px wide; frames at 384 px.
 - Rules live in a cached system prompt (`packages/shared/prompts/rules.md`) using prompt caching.
@@ -131,28 +147,71 @@ Deterministic code (no LLM) handles: downloads, ffmpeg trims, file naming, quota
 hotels(id, portal_id, name, city, country, ig_handle, ig_account_type,
        coverage numeric, verdict text, status text, notes, created_at)
 reels(id, hotel_id, ig_code, ig_url, cover_url, caption, duration_s,
-      scout_category, scout_rejects text[], picked boolean)
+      scout_category, scout_rejects text[], picked boolean,
+      raw_path)                            -- original mp4 in Storage bucket `raw`
 clips(id, hotel_id, reel_ids text[], category, slot int, cuts jsonb,
       storage_path, drive_url, duration_s, size_bytes,
       qc_status text default 'pending',   -- pending|approved|needs_editing|rejected
       rating int, remark text, version int default 1, created_at)
-jobs(id, type text, payload jsonb, status text, attempts int,
+jobs(id, type text, runner text,          -- local (IG runner) | cloud (worker)
+     payload jsonb, status text, attempts int, not_before timestamptz,
      error text, created_at, started_at, finished_at)
+runners(id, kind, status, last_seen, requests_today)   -- heartbeat, shown on Jobs page
 events(id, entity, entity_id, kind, data jsonb, created_at)   -- audit log
 ```
 
-Job types: `find_account`, `scout_reels`, `inspect_and_cut`, `revise_clip`, `export_hotel`.
+Storage buckets (created in a migration so local and cloud match): `raw` (downloaded reels), `clips` (final MP4s), `frames` (grids and sampled frames).
+
+Job types: `find_account` (cloud), `list_reels` (local), `scout_reels` (cloud), `download_reel` (local), `inspect_and_cut` (cloud), `revise_clip` (cloud), `export_hotel` (cloud).
 
 ### 3.3 Core flows
 
 1. **Import** -> rows in `hotels` -> enqueue `find_account`.
-2. `find_account` -> sets handle/type -> if hotel/chain enqueue `scout_reels`, else verdict `not_found`.
-3. `scout_reels` -> stores `reels`, computes coverage; usable >= 5 -> `go`, picks candidates per quota -> enqueue one `inspect_and_cut` per pick.
-4. `inspect_and_cut` -> frames -> Clip Inspector -> ffmpeg -> Storage -> `clips` row (`pending`).
-5. **QC** (Mo): approve / needs editing (remark) / reject (remark).
-   - needs editing -> `revise_clip` (same reel, new cuts, version+1).
-   - reject -> next best reel of same category -> `inspect_and_cut`.
-6. Hotel has all slots approved (or no more candidates) -> `export_hotel` -> Drive + Sheet.
+2. `find_account` -> sets handle/type -> if hotel/chain enqueue `list_reels`, else verdict `not_found`.
+3. `list_reels` (IG runner) -> stores `reels` rows + covers in `frames` -> enqueue `scout_reels`.
+4. `scout_reels` -> computes coverage; usable >= 5 -> `go`, picks candidates per quota -> enqueue one `download_reel` per pick.
+5. `download_reel` (IG runner) -> mp4 to `raw` bucket -> enqueue `inspect_and_cut`.
+6. `inspect_and_cut` -> frames -> Clip Inspector -> ffmpeg -> `clips` bucket -> `clips` row (`pending`).
+7. **QC** (Mo): approve / needs editing (remark) / reject (remark).
+   - needs editing -> `revise_clip` (same raw reel, new cuts, version+1; no new download).
+   - reject -> next best reel of same category -> `download_reel` -> `inspect_and_cut`.
+8. Hotel has all slots approved (or no more candidates) -> `export_hotel` -> Exporter (local folder + CSV, or Drive + Sheet).
+
+### 3.4 Local-first environment
+
+The whole app runs on Mac before anything touches the cloud.
+
+**Run modes (env switches; every external dependency has a local stand-in):**
+
+| Dependency | Env var | Local / test value | Real value |
+|---|---|---|---|
+| Supabase | `SUPABASE_URL`, keys | `supabase start` (keys from `supabase status -o env`) | cloud project |
+| Instagram | `IG_SOURCE` | `fixture` (reads `/fixtures`, no network) | `live` (Chrome cookies) |
+| Claude | `LLM_MODE` | `replay` (saved responses, zero tokens) | `live` (also records new responses to `/fixtures` when `LLM_RECORD=1`) |
+| Export | `EXPORT_TARGET` | `local` (`./exports/{HotelID}/` + `submission.csv`) | `google` (Drive + Sheets; can be tested locally against a test Shared Drive) |
+| Auth email | (none) | Supabase's local mail inbox (see `supabase status`); seed creates an admin user | real email |
+
+**One-command workflow (Makefile):**
+
+```
+make up       supabase start + supabase db reset (migrations + seed) + docker compose up web worker
+              + start IG runner natively (pnpm --filter ig-runner dev)
+make down     stop everything (data kept)
+make reset    supabase db reset: wipe and reseed (seed.sql imports data/hotels_batch1.csv sample)
+make verify   typecheck + lint + unit + integration tests against the local stack
+make gate     Local Gate checks (Phase 4)
+```
+
+Local URLs: dashboard `localhost:3100`, Supabase API `localhost:55321`, Supabase Studio `localhost:55323` (553xx to avoid clashing with other local Supabase projects).
+
+**Local stack rules:**
+
+- Web and worker containers reach local Supabase via `host.docker.internal:55321`.
+- The IG runner always runs natively on the Mac (needs Chrome cookies and the home IP), in both local and production.
+- Schema changes only via migration files (`supabase migration new`); never edit tables in Studio. This is what makes the cloud push a replay of the same files.
+- Fixture mode is the default for development; `live` is switched on only for end-to-end runs on real hotels.
+
+**Promotion to cloud (Phase 5) is configuration only:** `supabase link` + `supabase db push`, deploy the same web and worker images, set env values, point the IG runner's `.env` at the cloud Supabase URL.
 
 ---
 
@@ -169,7 +228,7 @@ Seven roles. The Orchestrator is the only one that talks to all others.
 | FE | Frontend engineer (dashboard) | Phases 2 to 3 | mid |
 | QA | QA engineer (tests, eval set) | Phases 2 to 4 | mid |
 | REV | Code reviewer + security | end of each phase | mid |
-| OPS | DevOps (CI/CD, deploy) | Phases 1 and 4 | small |
+| OPS | DevOps (local stack, CI/CD, deploy) | Phases 1, 4 and 5 | small |
 
 ### 4.1 ORC: Orchestrator
 
@@ -184,14 +243,14 @@ Seven roles. The Orchestrator is the only one that talks to all others.
 - **Responsibilities:** freeze contracts so others can work in parallel without talking.
 - **Tasks:**
   1. ADR-001 Instagram strategy (from section 2).
-  2. Supabase migration SQL for section 3.2 + RLS (single admin role for MVP).
+  2. Supabase migration SQL for section 3.2 + RLS (single admin role for MVP) + storage buckets; `seed.sql` with an admin user and sample hotels.
   3. `packages/shared`: zod schemas for all tables, job payloads, runtime agent outputs; `rules.ts` (quotas, verdict threshold, file spec); `InstagramSource` interface.
   4. API contract `docs/API.md`: route handlers used by FE (list hotels, list clips by hotel, QC action, import, job status).
   5. Prompt files `packages/shared/prompts/{finder,scout,inspector,reviser,rules}.md` with JSON schemas.
 - **Deliverables:** the files above, compiling with `pnpm -w typecheck`.
 - **Inputs:** `CONTEXT.md`, this plan sections 1 to 3.
 - **Handoff:** to BE, AIE, FE in parallel. Contracts are frozen after Phase 1; changes need an ADR approved by ORC.
-- **Validation:** migrations apply on a fresh Supabase; zod schemas round-trip sample fixtures; REV approves.
+- **Validation:** `supabase db reset` applies migrations + seed on the local stack with no errors; zod schemas round-trip sample fixtures; REV approves.
 
 ### 4.3 BE: Backend engineer
 
@@ -200,26 +259,26 @@ Seven roles. The Orchestrator is the only one that talks to all others.
   1. Supabase client + typed queries in `apps/web/lib/db`.
   2. API route handlers per `docs/API.md` (import CSV, QC action, list endpoints).
   3. QC action logic: status change, enqueue `revise_clip` or replacement, version bump, `events` log.
-  4. Google Drive + Sheets module in `packages/shared/google` (service account): create hotel folder, upload, set anyone-with-link view, append/update sheet row.
-  5. `export_hotel` job handler (lives in worker, uses the shared module).
-- **Inputs:** `CONTEXT.md`, `packages/shared/*`, `docs/API.md`.
+  4. `Exporter` interface with two adapters: `local` (folder + CSV) and `google` in `packages/shared/google` (service account, files in a **Shared Drive** since service accounts have no Drive quota of their own): create hotel folder, upload, set anyone-with-link view, append/update sheet row.
+  5. `export_hotel` job handler (lives in worker, uses the Exporter selected by `EXPORT_TARGET`).
+- **Inputs:** `CONTEXT.md`, `packages/shared/`*, `docs/API.md`.
 - **Outputs:** code + unit tests, `HANDOFF.md` entry listing endpoints and env vars.
 - **Depends on:** ARC. **Parallel with:** AIE, FE.
-- **Validation:** Vitest passes; QC action is idempotent (double click does not double enqueue); Drive file is viewable by link.
+- **Validation:** Vitest passes against local Supabase; QC action is idempotent (double click does not double enqueue); local export produces the folder + CSV; Google adapter tested once from local against a test Shared Drive (file viewable by link).
 
 ### 4.4 AIE: AI pipeline engineer
 
-- **Responsibilities:** worker service and all runtime agents.
+- **Responsibilities:** worker service, IG runner and all runtime agents.
 - **Tasks:**
-  1. Worker loop: claim job (`FOR UPDATE SKIP LOCKED`), run handler, retry with backoff (max 3), write `events`.
-  2. `InstagramSource` implementation per ADR-001: `findAccounts(name, city)`, `listReels(handle, limit)`, `download(code)`. Throttle (1 request per 3 to 6 s, jitter), session reuse.
+  1. Shared job loop (used by worker and IG runner): claim job filtered by `runner` (`FOR UPDATE SKIP LOCKED`, respects `not_before`), run handler, retry with backoff (max 3), write `events`, heartbeat to `runners`.
+  2. `apps/ig-runner` + `InstagramSource` per section 2: `fixture` and `live` implementations of `listReels(handle, limit)` and `download(code)` (instaloader / yt-dlp via `execFile` with argument arrays, `--cookies-from-browser chrome`). Throttle 3 to 6 s with jitter, daily budget, circuit breaker. Runs as a launchd service (auto start, restart on crash).
   3. Media utils: cover grid builder, frame sampler (`ffmpeg -ss` at 10/30/50/70/90%), trimmer/concat with file spec, size check and re-encode loop.
-  4. Runtime agents (Finder, Scout, Clip Inspector, Reviser) with cached rules prompt, JSON outputs validated by zod, one retry on schema failure.
+  4. Runtime agents (Finder, Scout, Clip Inspector, Reviser) with cached rules prompt, JSON outputs validated by zod, one retry on schema failure; `LLM_MODE=replay|live` with recording.
   5. Quota allocator (pure function): picks reels per category by priority and score.
-- **Inputs:** `CONTEXT.md`, `packages/shared/*`, ADR-001, prompt files.
-- **Outputs:** `apps/worker` + Dockerfile, `HANDOFF.md` entry with token cost per hotel measured on 3 hotels.
+- **Inputs:** `CONTEXT.md`, `packages/shared/`*, ADR-001, prompt files.
+- **Outputs:** `apps/worker` + Dockerfile, `apps/ig-runner`, fixtures recorded from 3 real hotels, `HANDOFF.md` entry with token cost per hotel measured on 3 hotels.
 - **Depends on:** ARC. **Parallel with:** BE, FE.
-- **Validation:** end-to-end on 3 real hotels produces clips meeting the file spec; average cost per hotel logged; no clip contains a hard-reject issue in the QA eval set at a rate above 20%.
+- **Validation:** full pipeline runs offline in fixture + replay mode; end-to-end on 3 real hotels (live mode, local stack) produces clips meeting the file spec; average cost per hotel logged; circuit breaker trips on a simulated 429; no clip contains a hard-reject issue in the QA eval set at a rate above 20%.
 
 ### 4.5 FE: Frontend engineer
 
@@ -228,8 +287,8 @@ Seven roles. The Orchestrator is the only one that talks to all others.
   1. **Hotels** table: ID, name, IG handle (link), verdict badge, coverage %, clips approved x/10, status; filters; Import button.
   2. **Hotel QC** page: 6 category columns, clip cards with inline vertical player, IG link, version, Approve / Needs editing / Reject, rating 1 to 5, remark box; keyboard shortcuts (A, E, R, 1 to 5, J/K next/prev).
   3. **Review queue**: all `pending` clips across hotels, one at a time, fastest path for Mo.
-  4. **Jobs** page: running/failed jobs with error and retry button.
-- **Inputs:** `CONTEXT.md`, `docs/API.md`, `packages/shared/schemas`. Build against MSW mocks generated from schemas until BE is ready.
+  4. **Jobs** page: running/failed jobs with error and retry button; IG runner status (online / paused / offline from `runners.last_seen`) and requests used today.
+- **Inputs:** `CONTEXT.md`, `docs/API.md`, `packages/shared/schemas`. Build against MSW mocks generated from schemas until BE is ready, then against local Supabase.
 - **Outputs:** `apps/web` pages + components, Playwright smoke tests, `HANDOFF.md` entry.
 - **Depends on:** ARC. **Parallel with:** BE, AIE.
 - **Validation:** realtime update when a job finishes; QC action under 300 ms perceived; works at 1366x768 and on mobile width for quick reviews.
@@ -240,24 +299,26 @@ Seven roles. The Orchestrator is the only one that talks to all others.
 - **Tasks:**
   1. Build `eval/` set: 40 labelled reels from the trial batch (20 approved, 20 with known rejects: text, logo, stacked, dark, faces, swimwear, static). Store codes + labels only, not videos.
   2. Eval script: runs Scout + Clip Inspector on the set, outputs precision/recall per reject type.
-  3. Integration tests: import -> find -> scout -> inspect -> QC -> revise -> export, with `InstagramSource` mocked.
+  3. Integration tests against the local stack: import -> find -> list -> scout -> download -> inspect -> QC -> revise -> export, with `IG_SOURCE=fixture`, `LLM_MODE=replay`, `EXPORT_TARGET=local`.
   4. Playwright E2E for QC screen.
 - **Inputs:** `CONTEXT.md`, `packages/shared`, `HANDOFF.md` entries from BE/AIE/FE.
 - **Depends on:** Phase 2 deliverables (starts eval set in Phase 1 in parallel).
-- **Validation:** eval reject recall at least 85% on text/logo/stacked/faces; all tests green in CI.
+- **Validation:** eval reject recall at least 85% on text/logo/stacked/faces; `make verify` green.
 
 ### 4.7 REV: Code reviewer
 
 - **Responsibilities:** one review pass per phase on the diff only.
-- **Checklist:** contract adherence (zod/API), no client name anywhere, secrets only in env, RLS on, job idempotency, ffmpeg command injection safe (no shell string building), prompt outputs validated, token rules followed (image grids, caching, max_tokens).
+- **Checklist:** contract adherence (zod/API), no client name anywhere, secrets only in env, no IG cookies or session files in the repo or logs, schema changes only via migrations, RLS on, job idempotency, ffmpeg command injection safe (no shell string building), prompt outputs validated, token rules followed (image grids, caching, max_tokens).
 - **Inputs:** the phase diff + `CONTEXT.md`. Never the whole repo.
 - **Output:** `docs/reviews/phase-N.md` with Must-fix / Should-fix lists (max 20 items).
 - **Validation:** all Must-fix closed before ORC passes the gate.
 
 ### 4.8 OPS: DevOps
 
-- **Tasks:** Phase 1: GitHub repo, pnpm workspace, CI (typecheck, lint, test). Phase 4: Vercel project, Supabase prod project, worker container on Railway or Cloud Run, env var docs, log drain, daily DB backup.
-- **Validation:** one-click deploy from `main`; rollback documented; worker restarts safely mid-job.
+- **Tasks:**
+  - Phase 1 (local stack): pnpm workspace, Supabase CLI project (`supabase init`), `docker-compose.yml` (web + worker), Dockerfiles, `.env.example`, `Makefile` targets from 3.4, IG runner launchd plist, setup doc (`brew install supabase/tap/supabase ffmpeg yt-dlp`, `pipx install instaloader`, Docker Desktop).
+  - Phase 5 (cloud): Supabase cloud project (`supabase link`, `supabase db push`), Vercel project for web, worker image on Railway, cloud env values, log drain, daily DB backup, CI on GitHub running `make verify`.
+- **Validation:** on a clean clone, `make up` brings the whole app up and `make verify` passes; cloud deploy uses the same images and migrations; rollback documented; worker and IG runner restart safely mid-job.
 
 ---
 
@@ -265,36 +326,40 @@ Seven roles. The Orchestrator is the only one that talks to all others.
 
 ```
 Phase 0  ORC ............ decisions (1/2 day)
-Phase 1  ARC + OPS + QA(eval set) ........ in parallel (1 to 2 days)
-Phase 2  BE || AIE || FE(mocks) ........... in parallel (4 to 6 days)
-Phase 3  integration: AIE+BE wire jobs, FE switches to real API (2 to 3 days)
-Phase 4  QA full run, REV, OPS deploy, pilot on 10 hotels (2 days)
+Phase 1  ARC + OPS(local stack) + QA(eval set) ... in parallel (1 to 2 days)
+Phase 2  BE || AIE || FE(mocks) ........... in parallel (4 to 6 days), all on local stack
+Phase 3  integration on local stack (2 to 3 days)
+Phase 4  LOCAL GATE: full run + pilot on 10 hotels, all local (2 days)
+Phase 5  promote to cloud: same code, new env values (1 day)
 ```
 
 ### Phase 0: Decisions (ORC with Mo)
+
 | Ticket | Output | Done when |
 |---|---|---|
-| P0.1 | ADR-001 Instagram strategy | Mo picks A, B or C |
+| P0.1 | ADR-001 Instagram strategy | written from section 2 (decision already made) |
 | P0.2 | `CONTEXT.md` v1 | rules, stack, glossary, env var names, file spec in under 150 lines |
-| P0.3 | Accounts: Anthropic, Supabase, Vercel, Google service account, (Apify) | keys stored in a password manager, not in chat |
+| P0.3 | Local accounts: Anthropic API key, Google service account + test Shared Drive | keys stored in a password manager, not in chat. Cloud accounts (Supabase, Vercel, Railway) wait until Phase 5 |
 
 ### Phase 1: Foundations (parallel)
+
 | Ticket | Owner | Depends | Output |
 |---|---|---|---|
 | P1.1 | ARC | P0 | migrations, RLS |
 | P1.2 | ARC | P0 | shared zod schemas, rules.ts, InstagramSource interface |
 | P1.3 | ARC | P1.2 | `docs/API.md`, prompt files |
-| P1.4 | OPS | P0 | monorepo, CI |
+| P1.4 | OPS | P0 | monorepo, local stack (`make up` / `verify`), Docker Compose, `.env.example` |
 | P1.5 | QA | P0 | eval set labels (40 reels) |
 | Gate | REV + ORC | all | contracts frozen |
 
 ### Phase 2: Build (parallel, no cross-talk; communicate through contracts only)
+
 | Ticket | Owner | Output |
 |---|---|---|
 | P2.1 | BE | db layer, API routes, QC logic |
 | P2.2 | BE | Google Drive/Sheets module |
 | P2.3 | AIE | worker loop + job claiming |
-| P2.4 | AIE | InstagramSource impl + throttling |
+| P2.4 | AIE | IG runner: InstagramSource (fixture + live), throttling, circuit breaker |
 | P2.5 | AIE | media utils (grid, frames, trim, encode) |
 | P2.6 | AIE | runtime agents + quota allocator |
 | P2.7 | FE | Hotels, Hotel QC, Review queue, Jobs (on mocks) |
@@ -302,20 +367,33 @@ Phase 4  QA full run, REV, OPS deploy, pilot on 10 hotels (2 days)
 | Gate | REV | phase-2 review |
 
 ### Phase 3: Integration
+
 | Ticket | Owner | Output |
 |---|---|---|
-| P3.1 | AIE + BE | full job chain incl. rework loop and export |
-| P3.2 | FE | switch mocks to API + realtime |
+| P3.1 | AIE + BE | full job chain incl. rework loop and export (local stack) |
+| P3.2 | FE | switch mocks to local API + realtime |
 | P3.3 | QA | integration + E2E tests, eval run report |
 | P3.4 | AIE | prompt tuning only if eval below target (max 2 iterations) |
-| Gate | REV + ORC | end-to-end on 3 real hotels |
+| Gate | REV + ORC | end-to-end on 3 real hotels, live mode, local stack |
 
-### Phase 4: Release
+### Phase 4: Local Gate (nothing goes to cloud before this passes)
+
 | Ticket | Owner | Output |
 |---|---|---|
-| P4.1 | OPS | prod deploy, env, backups, logs |
-| P4.2 | QA | pilot: 10 hotels, report approval rate + cost/hotel |
-| P4.3 | ORC | go-live note, known issues, next backlog |
+| P4.1 | QA | pilot: 10 real hotels on the local stack (`IG_SOURCE=live`, `LLM_MODE=live`, `EXPORT_TARGET=google` to the test Shared Drive); report approval rate + cost/hotel |
+| P4.2 | OPS | clean-clone test: fresh checkout, `make up`, `make verify` green; restart worker and IG runner mid-job, jobs resume |
+| P4.3 | REV | phase review on the full diff since Phase 3 |
+| Gate | ORC + Mo | `make gate` passes and Mo signs off the pilot clips |
+
+### Phase 5: Promote to cloud
+
+| Ticket | Owner | Output |
+|---|---|---|
+| P5.1 | OPS | Supabase cloud project: `supabase link`, `supabase db push`, admin user, buckets verified |
+| P5.2 | OPS | deploy web to Vercel and worker image to Railway; env values set; logs and daily backup |
+| P5.3 | OPS | IG runner `.env` pointed at the cloud Supabase URL (runner stays on the Mac) |
+| P5.4 | QA | smoke test: 1 real hotel end to end on cloud |
+| P5.5 | ORC | go-live note, known issues, next backlog |
 
 ---
 
@@ -362,7 +440,8 @@ Estimate: 0.5 day
 | QC loop | needs-editing produces new version; reject pulls next reel of same category |
 | Export | Drive links open by link; sheet row has IG + Drive links |
 | Security | no client name in repo; secrets in env; RLS on |
-| Ops | deploy from main; worker resumes after restart; daily backup |
+| Local | clean clone: `make up` runs the whole app; `make verify` green; pilot passed locally before any cloud deploy |
+| Ops | cloud uses the same images and migrations; worker and IG runner resume after restart; daily backup |
 | Cost | cost per hotel measured and shown on Jobs page |
 
 ---
@@ -370,7 +449,8 @@ Estimate: 0.5 day
 ## 9. Cost and capacity (estimate, confirm in pilot)
 
 - Claude API per hotel: Finder ~1 small call, Scout 1 to 2 vision calls (grid), Inspector 6 to 12 vision calls, Reviser on demand. Target under USD 0.50 per hotel; measure in P2.6.
-- Throughput target: 10 hotels/hour per worker with IG throttling; scale by adding workers and IG sessions only if ADR-001 allows.
+- Throughput target: about 10 hotels/hour, capped by the single IG account's throttle and daily budget. Adding cloud workers does not raise this; only the IG runner limits it.
+- The Mac must be on and awake while sourcing runs (`caffeinate`, or run overnight). The Jobs page shows when the IG runner is offline.
 
 ---
 
@@ -381,3 +461,4 @@ Estimate: 0.5 day
 - Places & activities and City videos tabs.
 - Direct upload into the Client Portal if an API becomes available.
 - Learning loop: Mo's remarks added to the eval set weekly.
+- Instagram fallback: Graph API Business Discovery for listing reels if the personal account gets restricted.

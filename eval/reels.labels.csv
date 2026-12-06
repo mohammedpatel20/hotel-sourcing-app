@@ -1,0 +1,41 @@
+reelCode,hotelId,igUrl,expectedKeep,expectedCategory,rejectReasons,notes
+,,,TRUE,Views & Vantage Points,,TODO_MO
+,,,TRUE,Views & Vantage Points,,TODO_MO
+,,,TRUE,Views & Vantage Points,,TODO_MO
+,,,TRUE,Unique Hotel Features & Experiences,,TODO_MO
+,,,TRUE,Unique Hotel Features & Experiences,,TODO_MO
+,,,TRUE,Unique Hotel Features & Experiences,,TODO_MO
+,,,TRUE,Rooms & Suites,,TODO_MO
+,,,TRUE,Rooms & Suites,,TODO_MO
+,,,TRUE,Rooms & Suites,,TODO_MO
+,,,TRUE,Food & Beverage,,TODO_MO
+,,,TRUE,Food & Beverage,,TODO_MO
+,,,TRUE,Property Surroundings & Location,,TODO_MO
+,,,TRUE,Property Surroundings & Location,,TODO_MO
+,,,TRUE,Hotel Amenities,,TODO_MO
+,,,TRUE,Hotel Amenities,,TODO_MO
+,,,TRUE,Views & Vantage Points,,TODO_MO
+,,,TRUE,Unique Hotel Features & Experiences,,TODO_MO
+,,,TRUE,Rooms & Suites,,TODO_MO
+,,,TRUE,Food & Beverage,,TODO_MO
+,,,TRUE,Property Surroundings & Location,,TODO_MO
+,,,FALSE,,text,TODO_MO
+,,,FALSE,,text,TODO_MO
+,,,FALSE,,text,TODO_MO
+,,,FALSE,,text,TODO_MO
+,,,FALSE,,logo,TODO_MO
+,,,FALSE,,logo,TODO_MO
+,,,FALSE,,logo,TODO_MO
+,,,FALSE,,logo,TODO_MO
+,,,FALSE,,stacked,TODO_MO
+,,,FALSE,,stacked,TODO_MO
+,,,FALSE,,stacked,TODO_MO
+,,,FALSE,,stacked,TODO_MO
+,,,FALSE,,faces,TODO_MO
+,,,FALSE,,faces,TODO_MO
+,,,FALSE,,faces,TODO_MO
+,,,FALSE,,faces,TODO_MO
+,,,FALSE,,dark,TODO_MO
+,,,FALSE,,dark,TODO_MO
+,,,FALSE,,swimwear,TODO_MO
+,,,FALSE,,static,TODO_MO

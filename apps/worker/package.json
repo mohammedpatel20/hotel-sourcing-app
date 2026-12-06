@@ -1,0 +1,19 @@
+{
+  "name": "@hsa/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@hsa/shared": "workspace:*",
+    "@supabase/supabase-js": "^2.120.0",
+    "googleapis": "^191.0.0",
+    "pino": "^10.4.0",
+    "zod": "^4.6.7"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "reels": [
+    { "code": "C1a2B3c4D5e", "category": "Views", "rejectReasons": [], "score": 0.9 },
+    { "code": "C2b3C4d5E6f", "category": "Rooms", "rejectReasons": [], "score": 0.75 },
+    { "code": "C3c4D5e6F7g", "category": null, "rejectReasons": ["text", "faces"], "score": 0.1 }
+  ],
+  "coverage": 0.5,
+  "verdict": "go"
+}

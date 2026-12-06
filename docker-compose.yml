@@ -1,0 +1,67 @@
+# Local stack: web + worker. Supabase runs via `supabase start`; IG runner runs natively.
+name: hsa
+
+x-common: &common
+  env_file: [.env]
+  extra_hosts: ["host.docker.internal:host-gateway"]
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: dev
+    image: hsa-web
+    container_name: hsa-web
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    # Explicit env only (REV S5): no service-role / Anthropic / Google secrets in the web container.
+    environment:
+      SUPABASE_URL: http://host.docker.internal:55321
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:55321
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:-}
+      LOG_LEVEL: ${LOG_LEVEL:-debug}
+      LOG_PRETTY: ${LOG_PRETTY:-1}
+      WATCHPACK_POLLING: "true"
+    ports: ["3100:3000"]
+    volumes:
+      - ./apps/web:/repo/apps/web
+      - ./packages/shared:/repo/packages/shared
+      - ./data:/repo/data
+      - web_node_modules:/repo/node_modules
+      - web_app_node_modules:/repo/apps/web/node_modules
+      - web_shared_node_modules:/repo/packages/shared/node_modules
+      - web_next:/repo/apps/web/.next
+      - ./exports:/repo/exports
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    image: hsa-worker
+    container_name: hsa-worker
+    <<: *common
+    environment:
+      SUPABASE_URL: http://host.docker.internal:55321
+      EXPORT_DIR: /repo/exports
+      FIXTURES_DIR: /repo/fixtures
+    volumes:
+      - ./apps/worker:/repo/apps/worker
+      - ./packages/shared:/repo/packages/shared
+      - ./data:/repo/data
+      - worker_node_modules:/repo/node_modules
+      - worker_app_node_modules:/repo/apps/worker/node_modules
+      - worker_shared_node_modules:/repo/packages/shared/node_modules
+      - ./exports:/repo/exports
+      - ./fixtures:/repo/fixtures
+    restart: unless-stopped
+
+volumes:
+  web_node_modules:
+  web_app_node_modules:
+  web_shared_node_modules:
+  web_next:
+  worker_node_modules:
+  worker_app_node_modules:
+  worker_shared_node_modules:

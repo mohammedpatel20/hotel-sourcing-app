@@ -1,0 +1,14 @@
+**/node_modules
+**/.next
+**/dist
+.git
+.env
+.env.*
+!.env.example
+exports
+logs
+eval/media
+fixtures/reels
+supabase
+docs
+*.log

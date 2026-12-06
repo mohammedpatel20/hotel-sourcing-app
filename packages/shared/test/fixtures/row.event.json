@@ -1,0 +1,14 @@
+{
+  "id": 12,
+  "entity": "job",
+  "entity_id": "ad9d48d6-e194-4508-8caa-cec16c81dc1d",
+  "hotel_id": "db6c01d7-ca11-4613-96f5-0331999c4295",
+  "kind": "job_done",
+  "data": {
+    "type": "find_account",
+    "runner": "cloud",
+    "attempts": 2,
+    "durationMs": 1
+  },
+  "created_at": "2026-12-06T10:19:31.816135+00:00"
+}

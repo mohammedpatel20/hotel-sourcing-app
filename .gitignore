@@ -1,4 +1,23 @@
-# media and outputs
+node_modules/
+.next/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+exports/
+fixtures/reels/*.mp4
+eval/media/
+*.log
+.DS_Store
+supabase/.temp/
+supabase/.branches/
+test-results/
+playwright-report/
+cookies*.txt
+*.session
+logs/
+# media and outputs (restored from v1 + additions)
 raw/
 finals/
 out/
@@ -10,8 +29,11 @@ thumbs/
 # secrets
 *.json.key
 service-account*.json
-.env
-.env.*
+credentials*.json
+*.har
+session-*
 # python
 __pycache__/
 .venv/
+backups/
+*.tsbuildinfo
