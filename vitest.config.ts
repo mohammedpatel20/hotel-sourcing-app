@@ -10,6 +10,8 @@ export default defineConfig({
             "packages/**/test/**/*.test.ts",
             "apps/worker/test/**/*.test.ts",
             "apps/ig-runner/test/**/*.test.ts",
+            "apps/webapp/test/**/*.test.ts",
+            "apps/extension/test/**/*.test.ts",
             "eval/**/*.test.ts",
           ],
           exclude: ["**/node_modules/**"],

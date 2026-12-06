@@ -1,0 +1,9 @@
+{
+  "name": "@hsa/media-web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc --noEmit -p ." },
+  "dependencies": { "@hsa/ig-bridge": "workspace:*", "mediabunny": "^1.66.5" }
+}

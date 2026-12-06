@@ -1,0 +1,17 @@
+{
+  "name": "@hsa/extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@hsa/ig-bridge": "workspace:*",
+    "@hsa/media-web": "workspace:*",
+    "@hsa/shared": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": { "@types/chrome": "^0.3.10", "esbuild": "^0.28.2" }
+}
