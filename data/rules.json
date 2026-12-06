@@ -1,0 +1,64 @@
+{
+  "quota": [
+    [
+      "Views & Vantage Points",
+      3
+    ],
+    [
+      "Unique Hotel Features & Experiences",
+      2
+    ],
+    [
+      "Rooms & Suites",
+      2
+    ],
+    [
+      "Food & Beverage",
+      1
+    ],
+    [
+      "Property Surroundings & Location",
+      1
+    ],
+    [
+      "Hotel Amenities",
+      1
+    ]
+  ],
+  "go_threshold_usable_clips": 5,
+  "hard_rejects": [
+    "dark or night footage",
+    "heavy colour grading",
+    "on-screen text",
+    "logo intro/outro or end card",
+    "stacked or split frames",
+    "single static shot or photo slideshow",
+    "faces to camera / talking heads",
+    "swimwear",
+    "landscape or black bars",
+    "below 720p, blurry, screen recorded",
+    "brand ads or collabs",
+    "generic clip that could be any hotel",
+    "parties and events",
+    "fades or transitions",
+    "wrong hotel (chain account posting another property)"
+  ],
+  "allowed": [
+    "guests from behind or far away",
+    "hands and arms",
+    "staff out of focus",
+    "golden hour"
+  ],
+  "output": {
+    "aspect": "9:16",
+    "min_res": "720x1280",
+    "max_seconds": 30,
+    "max_mb": 10,
+    "audio": false,
+    "name": "{HotelID}_{Category}_{N}.mp4"
+  },
+  "trim": {
+    "straight_cuts_only": true,
+    "max_cuts": 2
+  }
+}

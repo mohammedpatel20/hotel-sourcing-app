@@ -1,0 +1,17 @@
+# media and outputs
+raw/
+finals/
+out/
+thumbs/
+*.mp4
+*.mov
+*_sheet.jpg
+*.pdf
+# secrets
+*.json.key
+service-account*.json
+.env
+.env.*
+# python
+__pycache__/
+.venv/
