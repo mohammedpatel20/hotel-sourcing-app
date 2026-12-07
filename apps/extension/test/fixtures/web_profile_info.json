@@ -1,0 +1,32 @@
+{
+  "data": {
+    "user": {
+      "ai_agent_type": null,
+      "biography": "Beachfront resort on the Andaman coast. 120 rooms & villas.\nBook direct ⤵︎",
+      "bio_links": [ { "title": "", "lynx_url": "https://l.instagram.com/?u=https%3A%2F%2Fazurebay.example%2F", "url": "https://azurebay.example/", "link_type": "external" } ],
+      "external_url": "https://azurebay.example/",
+      "edge_followed_by": { "count": 12456 },
+      "edge_follow": { "count": 210 },
+      "full_name": "Azure Bay Resort & Spa",
+      "highlight_reel_count": 9,
+      "id": "1234567890",
+      "is_business_account": true,
+      "is_private": false,
+      "is_verified": true,
+      "category_name": "Resort",
+      "profile_pic_url": "https://scontent.cdninstagram.com/1_n.jpg",
+      "username": "azure_bay_resort",
+      "edge_felix_video_timeline": { "count": 0, "page_info": { "has_next_page": false, "end_cursor": null }, "edges": [] },
+      "edge_owner_to_timeline_media": {
+        "count": 842,
+        "page_info": { "has_next_page": true, "end_cursor": "QVFE..." },
+        "edges": [
+          { "node": { "__typename": "GraphVideo", "id": "3500000000000000001", "shortcode": "DTSmK8LjDqL", "is_video": true, "video_view_count": 15800, "taken_at_timestamp": 1764950400, "product_type": "clips", "edge_media_to_caption": { "edges": [ { "node": { "text": "Golden hour from the infinity pool 🌅 #azurebay" } } ] } } },
+          { "node": { "__typename": "GraphImage", "id": "3500000000000000002", "shortcode": "DTQabcdEFgh", "is_video": false, "taken_at_timestamp": 1764864000, "edge_media_to_caption": { "edges": [ { "node": { "text": "Breakfast by the sea" } } ] } } },
+          { "node": { "__typename": "GraphSidecar", "id": "3500000000000000003", "shortcode": "DTPxyz12345", "is_video": false, "taken_at_timestamp": 1764777600, "edge_media_to_caption": { "edges": [] } } }
+        ]
+      }
+    }
+  },
+  "status": "ok"
+}

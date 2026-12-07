@@ -54,7 +54,7 @@ export const LocalChecks = z.object({
   fadeAtStartS: z.number().nullable(), // end of a fade-in, if detected
   fadeAtEndS: z.number().nullable(), // start of a fade-out, if detected
   sceneCutsS: z.array(z.number()), // hard cut timestamps
-  hardRejects: z.array(z.string()), // reject codes from rules.ts the checks are certain about (e.g. "landscape_black_bars", "low_quality", "dark_night")
+  hardRejects: z.array(z.string()), // reject codes from rules.ts the checks are certain about (e.g. "landscape", "low_quality", "dark", "static")
 });
 export type LocalChecks = z.infer<typeof LocalChecks>;
 

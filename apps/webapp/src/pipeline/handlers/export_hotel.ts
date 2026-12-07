@@ -1,0 +1,77 @@
+import type { CategorySlug } from "@hsa/shared/rules";
+import { callBridge } from "../bridge-call";
+import { check, getHotel } from "../db";
+import { FatalError } from "../errors";
+import { exportFileNames, exportFolderName, submissionCsv, type ExportClipIn } from "../export-naming";
+import type { JobHandler } from "../types";
+
+interface ClipLite {
+  id: string;
+  reel_id: string;
+  category: CategorySlug;
+  slot: number;
+  version: number;
+  qc_status: string;
+  local_name: string | null;
+}
+
+/** Current version per (category, slot). clips_current predates the web columns, so this reads clips directly. */
+export function currentClips<T extends { category: string; slot: number; version: number }>(rows: readonly T[]): T[] {
+  const best = new Map<string, T>();
+  for (const r of rows) {
+    const k = `${r.category}:${r.slot}`;
+    const b = best.get(k);
+    if (!b || r.version > b.version) best.set(k, r);
+  }
+  return [...best.values()];
+}
+
+/**
+ * Approved current clips -> "{HotelName}_{Category}_{NN}.mp4" + submission.csv -> hotel.export (copies into
+ * export/{PortalID} - {HotelName}/) -> hotel.cleanupRaw -> reels.raw_local=false -> hotel status exported.
+ */
+export const handleExportHotel: JobHandler<"export_hotel"> = async (job, ctx) => {
+  const db = ctx.supabase;
+  const t0 = performance.now();
+  const { hotelId } = job.payload;
+  const hotel = await getHotel(db, hotelId);
+
+  const rows = check(
+    await db.from("clips").select("id, reel_id, category, slot, version, qc_status, local_name").eq("hotel_id", hotelId),
+    "load clips",
+  ) as ClipLite[];
+  const approved = currentClips(rows).filter((c) => c.qc_status === "approved" && c.local_name);
+  if (!approved.length) throw new FatalError(`hotel ${hotel.portal_id} has no approved clips to export`);
+
+  const reelIds = [...new Set(approved.map((c) => c.reel_id))];
+  const reels = check(await db.from("reels").select("id, ig_url").in("id", reelIds), "load reels") as { id: string; ig_url: string }[];
+  const igUrl = new Map(reels.map((r) => [r.id, r.ig_url]));
+
+  const clips: ExportClipIn[] = approved.map((c) => ({ clipId: c.id, category: c.category, slot: c.slot, localName: c.local_name!, igUrl: igUrl.get(c.reel_id) ?? null }));
+  const files = exportFileNames(hotel.portal_id, hotel.name, clips);
+  const folderName = exportFolderName(hotel.portal_id, hotel.name);
+  const csv = submissionCsv({ portalId: hotel.portal_id, name: hotel.name, city: hotel.city, country: hotel.country }, folderName, files, clips.map((c) => c.igUrl));
+
+  const res = await callBridge(ctx, { kind: "hotel.export", hotelId, folderName, files: files.map(({ from, to }) => ({ from, to })), csv });
+  ctx.log.info({ folder: res.folder, written: res.written.length }, "export folder written");
+
+  try {
+    const cl = await callBridge(ctx, { kind: "hotel.cleanupRaw", hotelId });
+    check(await db.from("reels").update({ raw_local: false }).eq("hotel_id", hotelId), "update reels raw_local");
+    ctx.log.info({ deletedFiles: cl.deletedFiles }, "raw reels cleaned up");
+  } catch (err) {
+    ctx.log.warn({ err }, "raw cleanup failed (export kept)");
+  }
+
+  if (hotel.status !== "exported") {
+    check(await db.from("hotels").update({ status: "exported" }).eq("id", hotelId), "update hotel");
+    await ctx.emit("hotel_status", { hotelId, from: hotel.status, to: "exported" });
+  }
+  await ctx.emit("hotel_exported", { target: "local", folder: res.folder, clips: files.length });
+  const ev = await db.from("events").insert({
+    entity: "hotel", entity_id: hotelId, hotel_id: hotelId, kind: "export_done",
+    data: { target: "local", folder: res.folder, files: files.map((f) => f.to), clips: files.length },
+  });
+  if (ev.error) ctx.log.warn({ err: ev.error }, "export_done event failed");
+  ctx.log.info({ clips: files.length, folder: res.folder, durationMs: Math.round(performance.now() - t0) }, "hotel exported");
+};

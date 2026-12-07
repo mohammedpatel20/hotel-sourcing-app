@@ -124,3 +124,45 @@ export const storagePath = {
   cover: (portalId: string, igCode: string) => `${portalId}/covers/${igCode}.jpg`,
   grid: (portalId: string, name: string) => `${portalId}/grids/${name}.jpg`,
 } as const;
+
+/**
+ * Deterministic local checks over sampled frames (packages/media-web `localChecks`). Luma is 0..255 (BT.601),
+ * frame differences are mean absolute luma differences between consecutive samples on a `sampleWidth`-wide image.
+ * Flags are hints for the Inspector; `*Reject*` thresholds are the stricter levels at which a hard reject is certain.
+ */
+export const LOCAL_CHECKS = {
+  /** frames analysed per second of video (all frames are decoded, only these are read back) */
+  sampleFps: 5,
+  /** analysis image width in px (height follows aspect) */
+  sampleWidth: 96,
+  /** `dark` flag when mean luma over the reel is below this */
+  darkMeanLuma: 50,
+  /** hard reject `dark` when mean luma is below this (near-black footage) */
+  darkRejectMeanLuma: 25,
+  /** `staticShot` flag when the median frame difference is below this (locked-off shot, photo, slideshow) */
+  staticMedianDiff: 1.0,
+  /** hard reject `static` when 90% of frame differences are below this (frozen frame / photo) */
+  staticRejectP90Diff: 0.4,
+  /** scene cut: difference at least this ... */
+  cutMinDiff: 25,
+  /** ... and at least this many times the median difference of the neighbouring samples */
+  cutRatio: 4,
+  /** neighbours on each side used for the cut median */
+  cutWindow: 5,
+  /** look for fades within this many seconds of the start / end */
+  fadeWindowS: 4,
+  /** fade: edge frame luma below this fraction of the reel's typical luma ... */
+  fadeLowRatio: 0.35,
+  /** ... rising to (or falling from) this fraction, through at least `fadeMinSteps` intermediate samples */
+  fadeHighRatio: 0.9,
+  fadeMinSteps: 2,
+  /** black bars: band (fraction of height/width) at each edge to test */
+  barBand: 0.06,
+  /** band counts as black when its mean luma is below this and its max luma below `barMaxLuma` */
+  barMeanLuma: 16,
+  barMaxLuma: 40,
+  /** ... the middle of the frame is brighter than this (dark footage is not letterboxed) */
+  barCenterMinLuma: 30,
+  /** fraction of samples that must show bars */
+  barFrameRatio: 0.8,
+} as const;

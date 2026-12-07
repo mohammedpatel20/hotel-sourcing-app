@@ -416,9 +416,16 @@ importers:
       '@hsa/ig-bridge':
         specifier: workspace:*
         version: link:../ig-bridge
+      '@hsa/shared':
+        specifier: workspace:*
+        version: link:../shared
       mediabunny:
         specifier: ^1.66.5
         version: 1.66.5
+    devDependencies:
+      '@playwright/test':
+        specifier: ^1.65.2
+        version: 1.65.2
 
   packages/shared:
     dependencies:

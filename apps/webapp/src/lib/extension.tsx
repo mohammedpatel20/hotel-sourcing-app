@@ -1,0 +1,95 @@
+// Extension status: `hello` on load and every 30 s; compared against app_meta (min/latest extension version).
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import type { BridgeResult } from "@hsa/ig-bridge";
+import { APP_VERSION, getBridge, PROTOCOL_VERSION } from "./bridge";
+import { createLogger } from "./log";
+import { getAppMeta } from "./data";
+import { compareVersions } from "./format";
+import type { AppMeta } from "./types";
+
+const log = createLogger("extension-status");
+
+export type Hello = BridgeResult<"hello">;
+export interface ExtensionState {
+  /** checking = first hello in flight; missing = not installed / not reachable */
+  state: "checking" | "ok" | "missing" | "error";
+  hello: Hello | null;
+  error: string | null;
+  mode: "extension" | "mock" | null;
+  meta: AppMeta | null;
+  /** extension older than app_meta.min_ext_version (or protocol mismatch): block processing */
+  tooOld: boolean;
+  updateAvailable: boolean;
+  appTooOld: boolean;
+  refresh(): Promise<void>;
+  openSettings(): Promise<void>;
+}
+
+const Ctx = createContext<ExtensionState | null>(null);
+
+export function ExtensionProvider({ children, signedIn }: { children: ReactNode; signedIn: boolean }) {
+  const [state, setState] = useState<ExtensionState["state"]>("checking");
+  const [hello, setHello] = useState<Hello | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<ExtensionState["mode"]>(null);
+  const [meta, setMeta] = useState<AppMeta | null>(null);
+
+  const refresh = useCallback(async () => {
+    const started = performance.now();
+    try {
+      const bridge = await getBridge();
+      setMode(bridge.mode);
+      const r = await bridge.call({ kind: "hello", appVersion: APP_VERSION });
+      if (r.ok) {
+        setHello(r.result);
+        setState("ok");
+        setError(null);
+      } else {
+        setState("error");
+        setError(`${r.error.code}: ${r.error.message}`);
+      }
+      log.debug({ kind: "hello", ok: r.ok, durationMs: Math.round(performance.now() - started) }, "hello");
+    } catch (e) {
+      setHello(null);
+      setState("missing");
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    const t = setInterval(() => void refresh(), 30_000);
+    return () => clearInterval(t);
+  }, [refresh]);
+
+  useEffect(() => {
+    if (signedIn) void getAppMeta().then(setMeta);
+    else setMeta(null);
+  }, [signedIn]);
+
+  const openSettings = useCallback(async () => {
+    try {
+      const r = await (await getBridge()).call({ kind: "openSettings" });
+      if (!r.ok) setError(`${r.error.code}: ${r.error.message}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  const ext = hello?.extVersion ?? null;
+  const tooOld = Boolean(hello && ((meta?.min_ext_version && ext && compareVersions(ext, meta.min_ext_version) < 0) || hello.protocol !== PROTOCOL_VERSION));
+  const updateAvailable = Boolean(meta?.latest_ext_version && ext && compareVersions(ext, meta.latest_ext_version) < 0);
+  const appTooOld = Boolean(meta?.min_app_version && compareVersions(APP_VERSION, meta.min_app_version) < 0);
+
+  return (
+    <Ctx.Provider value={{ state, hello, error, mode, meta, tooOld, updateAvailable, appTooOld, refresh, openSettings }}>
+      {children}
+    </Ctx.Provider>
+  );
+}
+
+export function useExtension(): ExtensionState {
+  const v = useContext(Ctx);
+  if (!v) throw new Error("useExtension outside ExtensionProvider");
+  return v;
+}

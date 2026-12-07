@@ -1,0 +1,20 @@
+{
+  "items": [
+    { "media": { "pk": "3500000000000000001", "id": "3500000000000000001_1234567890", "code": "DTSmK8LjDqL", "media_type": 2, "product_type": "clips", "taken_at": 1764950400,
+      "caption": { "pk": "1", "text": "Golden hour from the infinity pool 🌅 #azurebay", "created_at": 1764950400 },
+      "video_duration": 14.233, "play_count": 15800, "ig_play_count": 15800, "like_count": 512, "comment_count": 12,
+      "original_width": 1080, "original_height": 1920,
+      "image_versions2": { "candidates": [
+        { "width": 1080, "height": 1920, "url": "https://scontent-sin6-2.cdninstagram.com/v/t51.2885-15/a_n.jpg?stp=dst-jpg_e15_tt6&oh=00_A1&oe=6760A1B2" },
+        { "width": 640, "height": 1137, "url": "https://scontent-sin6-2.cdninstagram.com/v/t51.2885-15/a_n.jpg?stp=dst-jpg_e15_p640x640&oh=00_A2&oe=6760A1B2" },
+        { "width": 240, "height": 426, "url": "https://scontent-sin6-2.cdninstagram.com/v/t51.2885-15/a_n.jpg?stp=dst-jpg_e15_p240x240&oh=00_A3&oe=6760A1B2" }
+      ] },
+      "video_versions": [ { "type": 101, "width": 720, "height": 1280, "url": "https://scontent-sin6-2.cdninstagram.com/o1/v/t16/f2/m86/a.mp4?efg=x&oh=00_B&oe=6760" } ] } },
+    { "media": { "pk": "3500000000000000004", "code": "DTRk9Lm0aBc", "media_type": 2, "product_type": "clips", "taken_at": 1764691200,
+      "caption": null, "video_duration": 8.0, "play_count": null, "ig_play_count": 2300,
+      "image_versions2": { "candidates": [ { "width": 640, "height": 1137, "url": "https://scontent.cdninstagram.com/b_n.jpg" } ] } } },
+    { "media": { "pk": "3500000000000000005", "code": "bad code!", "media_type": 2, "taken_at": 1764604800 } }
+  ],
+  "paging_info": { "max_id": "QVFCa2xxY2V5TmZB", "more_available": true },
+  "status": "ok"
+}

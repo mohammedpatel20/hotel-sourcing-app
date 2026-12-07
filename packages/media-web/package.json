@@ -3,7 +3,19 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
-  "scripts": { "typecheck": "tsc --noEmit -p ." },
-  "dependencies": { "@hsa/ig-bridge": "workspace:*", "mediabunny": "^1.66.5" }
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p . && tsc --noEmit -p test",
+    "test": "sh test/make-fixtures.sh && ../../apps/web/node_modules/.bin/playwright test"
+  },
+  "dependencies": {
+    "@hsa/ig-bridge": "workspace:*",
+    "mediabunny": "^1.66.5",
+    "@hsa/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
+  }
 }

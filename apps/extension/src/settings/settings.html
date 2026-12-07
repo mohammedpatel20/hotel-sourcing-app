@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hotel Sourcing extension settings</title>
+<link rel="stylesheet" href="settings.css">
+</head>
+<body>
+<main>
+  <h1>Hotel Sourcing extension</h1>
+  <p class="muted">Version <span id="version"></span> · ID <code id="extid"></code></p>
+
+  <section>
+    <h2>Local folder</h2>
+    <p>Raw reels, clips and exports are saved here: <code>raw/</code>, <code>clips/</code>, <code>export/</code>.</p>
+    <p>Status: <strong id="folder-status" data-testid="folder-status">checking…</strong></p>
+    <button id="pick" data-testid="pick-folder">Choose folder</button>
+    <button id="regrant" data-testid="regrant-folder" hidden>Re-grant access</button>
+    <p class="muted">Tip: when Chrome asks, choose “Allow on every visit” so the folder stays available.</p>
+  </section>
+
+  <section>
+    <h2>Instagram</h2>
+    <p>The extension uses your own Instagram login in this Chrome profile, in one pinned background tab, at human pace.</p>
+    <p><a href="https://www.instagram.com/" target="_blank" rel="noopener">Open Instagram and log in</a></p>
+  </section>
+
+  <section>
+    <h2>Client Portal</h2>
+    <p>Origin of the Client Portal (for “Import from Client Portal”). Chrome will ask to allow access to that site only.</p>
+    <form id="portal-form">
+      <input id="portal" type="url" placeholder="https://portal.example.com" required>
+      <button type="submit">Save</button>
+    </form>
+    <p id="portal-status" class="muted"></p>
+  </section>
+</main>
+<script type="module" src="settings.js"></script>
+</body>
+</html>

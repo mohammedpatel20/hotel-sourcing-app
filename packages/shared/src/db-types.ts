@@ -34,6 +34,48 @@ export type Database = {
   }
   public: {
     Tables: {
+      app_meta: {
+        Row: {
+          ext_download_url: string | null
+          id: number
+          latest_ext_version: string | null
+          min_app_version: string | null
+          min_ext_version: string | null
+        }
+        Insert: {
+          ext_download_url?: string | null
+          id?: number
+          latest_ext_version?: string | null
+          min_app_version?: string | null
+          min_ext_version?: string | null
+        }
+        Update: {
+          ext_download_url?: string | null
+          id?: number
+          latest_ext_version?: string | null
+          min_app_version?: string | null
+          min_ext_version?: string | null
+        }
+        Relationships: []
+      }
+      app_secrets: {
+        Row: {
+          name: string
+          updated_at: string
+          value: string
+        }
+        Insert: {
+          name: string
+          updated_at?: string
+          value: string
+        }
+        Update: {
+          name?: string
+          updated_at?: string
+          value?: string
+        }
+        Relationships: []
+      }
       clips: {
         Row: {
           category: string
@@ -46,11 +88,15 @@ export type Database = {
           hotel_id: string
           id: string
           issues: string[]
+          local_name: string | null
+          poster_b64: string | null
           qc_status: string
           rating: number | null
           reel_id: string
+          reject_code: string | null
           remark: string | null
           reviewed_at: string | null
+          sha256: string | null
           size_bytes: number | null
           slot: number
           storage_path: string | null
@@ -69,11 +115,15 @@ export type Database = {
           hotel_id: string
           id?: string
           issues?: string[]
+          local_name?: string | null
+          poster_b64?: string | null
           qc_status?: string
           rating?: number | null
           reel_id: string
+          reject_code?: string | null
           remark?: string | null
           reviewed_at?: string | null
+          sha256?: string | null
           size_bytes?: number | null
           slot: number
           storage_path?: string | null
@@ -92,11 +142,15 @@ export type Database = {
           hotel_id?: string
           id?: string
           issues?: string[]
+          local_name?: string | null
+          poster_b64?: string | null
           qc_status?: string
           rating?: number | null
           reel_id?: string
+          reject_code?: string | null
           remark?: string | null
           reviewed_at?: string | null
+          sha256?: string | null
           size_bytes?: number | null
           slot?: number
           storage_path?: string | null
@@ -137,6 +191,7 @@ export type Database = {
           hotel_id: string | null
           id: number
           kind: string
+          user_id: string | null
         }
         Insert: {
           created_at?: string
@@ -146,6 +201,7 @@ export type Database = {
           hotel_id?: string | null
           id?: never
           kind: string
+          user_id?: string | null
         }
         Update: {
           created_at?: string
@@ -155,6 +211,7 @@ export type Database = {
           hotel_id?: string | null
           id?: never
           kind?: string
+          user_id?: string | null
         }
         Relationships: [
           {
@@ -185,6 +242,7 @@ export type Database = {
           ig_hint: string | null
           name: string
           notes: string | null
+          owner_id: string | null
           portal_id: string
           status: string
           updated_at: string
@@ -201,6 +259,7 @@ export type Database = {
           ig_hint?: string | null
           name: string
           notes?: string | null
+          owner_id?: string | null
           portal_id: string
           status?: string
           updated_at?: string
@@ -217,6 +276,7 @@ export type Database = {
           ig_hint?: string | null
           name?: string
           notes?: string | null
+          owner_id?: string | null
           portal_id?: string
           status?: string
           updated_at?: string
@@ -299,6 +359,30 @@ export type Database = {
           },
         ]
       }
+      profiles: {
+        Row: {
+          active: boolean
+          created_at: string
+          display_name: string | null
+          role: string
+          user_id: string
+        }
+        Insert: {
+          active?: boolean
+          created_at?: string
+          display_name?: string | null
+          role?: string
+          user_id: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          display_name?: string | null
+          role?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       reels: {
         Row: {
           caption: string | null
@@ -316,6 +400,7 @@ export type Database = {
           ig_url: string
           pick_rank: number | null
           picked: boolean
+          raw_local: boolean
           raw_path: string | null
           scout_category: string | null
           scout_rejects: string[]
@@ -341,6 +426,7 @@ export type Database = {
           ig_url: string
           pick_rank?: number | null
           picked?: boolean
+          raw_local?: boolean
           raw_path?: string | null
           scout_category?: string | null
           scout_rejects?: string[]
@@ -366,6 +452,7 @@ export type Database = {
           ig_url?: string
           pick_rank?: number | null
           picked?: boolean
+          raw_local?: boolean
           raw_path?: string | null
           scout_category?: string | null
           scout_rejects?: string[]
@@ -431,6 +518,51 @@ export type Database = {
         }
         Relationships: []
       }
+      workers: {
+        Row: {
+          app_version: string | null
+          browser: string | null
+          created_at: string
+          daily_budget: number
+          ext_version: string | null
+          id: string
+          ig_paused_until: string | null
+          ig_status: string
+          last_seen: string
+          requests_day: string
+          requests_today: number
+          user_id: string
+        }
+        Insert: {
+          app_version?: string | null
+          browser?: string | null
+          created_at?: string
+          daily_budget?: number
+          ext_version?: string | null
+          id?: string
+          ig_paused_until?: string | null
+          ig_status?: string
+          last_seen?: string
+          requests_day?: string
+          requests_today?: number
+          user_id?: string
+        }
+        Update: {
+          app_version?: string | null
+          browser?: string | null
+          created_at?: string
+          daily_budget?: number
+          ext_version?: string | null
+          id?: string
+          ig_paused_until?: string | null
+          ig_status?: string
+          last_seen?: string
+          requests_day?: string
+          requests_today?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       clips_current: {
@@ -445,11 +577,15 @@ export type Database = {
           hotel_id: string | null
           id: string | null
           issues: string[] | null
+          local_name: string | null
+          poster_b64: string | null
           qc_status: string | null
           rating: number | null
           reel_id: string | null
+          reject_code: string | null
           remark: string | null
           reviewed_at: string | null
+          sha256: string | null
           size_bytes: number | null
           slot: number | null
           storage_path: string | null
@@ -523,11 +659,21 @@ export type Database = {
           ig_handle: string | null
           llm_calls: number | null
           name: string | null
+          owner_id: string | null
           portal_id: string | null
           slots_target: number | null
           status: string | null
           updated_at: string | null
           verdict: string | null
+        }
+        Relationships: []
+      }
+      user_costs: {
+        Row: {
+          cost_usd: number | null
+          day: string | null
+          llm_calls: number | null
+          user_id: string | null
         }
         Relationships: []
       }
@@ -670,6 +816,9 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      is_admin: { Args: never; Returns: boolean }
+      is_team_member: { Args: never; Returns: boolean }
+      job_runner_for: { Args: { p_type: string }; Returns: string }
       log_hotel_status: {
         Args: {
           p_from: string
@@ -687,6 +836,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      owns_hotel: { Args: { p_hotel_id: string }; Returns: boolean }
       pause_runner_jobs: {
         Args: { p_runner: string; p_until: string }
         Returns: number
@@ -696,6 +846,7 @@ export type Database = {
         Returns: string
       }
       requeue_stale_jobs: { Args: { p_timeout?: string }; Returns: number }
+      require_admin_or_trusted: { Args: never; Returns: undefined }
       retry_job: {
         Args: { p_id: string }
         Returns: {
@@ -725,6 +876,227 @@ export type Database = {
         }
       }
       touch_job: { Args: { p_id: string; p_worker: string }; Returns: boolean }
+      web_apply_qc_action: {
+        Args: {
+          p_action: string
+          p_clip_id: string
+          p_rating?: number
+          p_reject_code?: string
+          p_remark?: string
+        }
+        Returns: Json
+      }
+      web_assign_hotel: {
+        Args: { p_hotel_id: string; p_owner: string }
+        Returns: undefined
+      }
+      web_claim_job: {
+        Args: { p_types: string[]; p_worker: string }
+        Returns: {
+          attempts: number
+          created_at: string
+          dedupe_key: string | null
+          error: string | null
+          finished_at: string | null
+          heartbeat_at: string | null
+          hotel_id: string | null
+          id: string
+          locked_by: string | null
+          max_attempts: number
+          not_before: string
+          payload: Json
+          runner: string
+          started_at: string | null
+          status: string
+          type: string
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "jobs"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      web_complete_job: {
+        Args: { p_id: string; p_worker: string }
+        Returns: {
+          attempts: number
+          created_at: string
+          dedupe_key: string | null
+          error: string | null
+          finished_at: string | null
+          heartbeat_at: string | null
+          hotel_id: string | null
+          id: string
+          locked_by: string | null
+          max_attempts: number
+          not_before: string
+          payload: Json
+          runner: string
+          started_at: string | null
+          status: string
+          type: string
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "jobs"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      web_enqueue_job: {
+        Args: {
+          p_dedupe_key?: string
+          p_not_before?: string
+          p_payload: Json
+          p_type: string
+        }
+        Returns: {
+          attempts: number
+          created_at: string
+          dedupe_key: string | null
+          error: string | null
+          finished_at: string | null
+          heartbeat_at: string | null
+          hotel_id: string | null
+          id: string
+          locked_by: string | null
+          max_attempts: number
+          not_before: string
+          payload: Json
+          runner: string
+          started_at: string | null
+          status: string
+          type: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "jobs"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      web_fail_job: {
+        Args: {
+          p_error: string
+          p_id: string
+          p_keep_attempt?: boolean
+          p_permanent?: boolean
+          p_retry?: boolean
+          p_retry_delay_seconds?: number
+          p_worker: string
+        }
+        Returns: {
+          attempts: number
+          created_at: string
+          dedupe_key: string | null
+          error: string | null
+          finished_at: string | null
+          heartbeat_at: string | null
+          hotel_id: string | null
+          id: string
+          locked_by: string | null
+          max_attempts: number
+          not_before: string
+          payload: Json
+          runner: string
+          started_at: string | null
+          status: string
+          type: string
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "jobs"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      web_ig_pause: {
+        Args: { p_status?: string; p_until: string }
+        Returns: undefined
+      }
+      web_ig_take_budget: {
+        Args: { p_n?: number; p_worker: string }
+        Returns: boolean
+      }
+      web_import_hotels: { Args: { p_rows: Json }; Returns: Json }
+      web_replace_clip_reel: {
+        Args: { p_clip_id: string; p_reason?: string }
+        Returns: string
+      }
+      web_requeue_stale: { Args: { p_timeout?: string }; Returns: number }
+      web_require_job_access: {
+        Args: { p_id: string; p_worker: string }
+        Returns: undefined
+      }
+      web_require_member: { Args: never; Returns: string }
+      web_require_worker: { Args: { p_worker: string }; Returns: undefined }
+      web_retry_job: {
+        Args: { p_id: string }
+        Returns: {
+          attempts: number
+          created_at: string
+          dedupe_key: string | null
+          error: string | null
+          finished_at: string | null
+          heartbeat_at: string | null
+          hotel_id: string | null
+          id: string
+          locked_by: string | null
+          max_attempts: number
+          not_before: string
+          payload: Json
+          runner: string
+          started_at: string | null
+          status: string
+          type: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "jobs"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      web_touch_job: {
+        Args: { p_id: string; p_worker: string }
+        Returns: boolean
+      }
+      web_trust: { Args: never; Returns: undefined }
+      web_worker_heartbeat: {
+        Args: {
+          p_app_version?: string
+          p_browser?: string
+          p_ext_version?: string
+          p_ig_status?: string
+          p_worker: string
+        }
+        Returns: {
+          app_version: string | null
+          browser: string | null
+          created_at: string
+          daily_budget: number
+          ext_version: string | null
+          id: string
+          ig_paused_until: string | null
+          ig_status: string
+          last_seen: string
+          requests_day: string
+          requests_today: number
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "workers"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
     }
     Enums: {
       [_ in never]: never

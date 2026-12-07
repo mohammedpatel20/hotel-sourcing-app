@@ -1,0 +1,13 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <!-- Mirrors the MV3 extension-page CSP: no eval, no inline/remote script, no blob: workers. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self' ws://127.0.0.1:3215; img-src 'self' blob: data:; media-src 'self' blob:" />
+    <title>media-web harness</title>
+  </head>
+  <body>
+    <p id="status">loading</p>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
