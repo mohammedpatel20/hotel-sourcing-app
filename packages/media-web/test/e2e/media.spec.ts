@@ -125,7 +125,9 @@ test("cut: one 10 s segment -> spec pass, < 10 MB, ffprobe agrees", async () => 
   writeFileSync(file, bytes);
   const info = JSON.parse(execFileSync(process.env.FFPROBE ?? "ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", file]).toString());
   expect(info.streams).toHaveLength(1);
-  expect(info.streams[0]).toMatchObject({ codec_name: "h264", width: 720, height: 1280, r_frame_rate: "30/1", pix_fmt: "yuv420p" });
+  expect(info.streams[0]).toMatchObject({ codec_name: "h264", width: 720, height: 1280, r_frame_rate: "30/1" });
+  // Mac Chrome encodes yuv420p (limited range); Linux Chrome (software encoder) yuvj420p (full range). Both 8-bit 4:2:0.
+  expect(info.streams[0].pix_fmt).toMatch(/^yuvj?420p$/);
   expect(Number(info.format.duration)).toBeCloseTo(10, 1);
   expect(bytes.indexOf("moov")).toBeLessThan(bytes.indexOf("mdat"));
 });

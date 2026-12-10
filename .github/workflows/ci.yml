@@ -74,7 +74,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Start local Supabase (runner-only; applies migrations + seed.sql)
         # Only the services the tests need. Ports come from supabase/config.toml (553xx).
-        run: supabase start -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,supavisor,postgres-meta
+        run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta
       - name: Export local keys
         run: |
           status="$(supabase status -o env)"
