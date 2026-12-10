@@ -1,0 +1,93 @@
+# Release the unpacked Chrome extension: tag ext-v<version> (must equal apps/extension/package.json "version").
+# Builds with the deployed web app origin, checks the extension ID is unchanged (the committed PUBLIC key
+# apps/extension/manifest.key.pub fixes it; no private key is needed), zips dist/, attaches the zip to a GitHub
+# Release (visible only to repo collaborators while the repo is private), then optionally bumps
+# app_meta.latest_ext_version on the hosted Supabase project. See docs/web/DEPLOY.md.
+name: extension-release
+
+on:
+  push:
+    tags: ["ext-v*"]
+
+permissions:
+  contents: write # create the release
+
+concurrency:
+  group: extension-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      EXT_PAGES_ORIGIN: ${{ vars.EXT_PAGES_ORIGIN }}
+      EXT_EXTRA_ORIGINS: ${{ vars.EXT_EXTRA_ORIGINS }}
+      SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      # Lives ONLY in GitHub Actions secrets. Optional: without it the app_meta step is skipped.
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Check origin variable
+        run: |
+          [ -n "$EXT_PAGES_ORIGIN" ] || { echo "::error::repository variable EXT_PAGES_ORIGIN is not set (e.g. https://<owner>.github.io)"; exit 1; }
+          [[ "$EXT_PAGES_ORIGIN" =~ ^https://[a-z0-9.-]+(:[0-9]+)?$ ]] || { echo "::error::EXT_PAGES_ORIGIN must be an exact https origin without path, got '$EXT_PAGES_ORIGIN'"; exit 1; }
+      - uses: actions/checkout@v4
+      - name: Tag matches package version
+        id: ver
+        run: |
+          pkg="$(node -p 'require("./apps/extension/package.json").version')"
+          [ "$TAG" = "ext-v$pkg" ] || { echo "::error::tag $TAG does not match apps/extension/package.json version $pkg (expected ext-v$pkg)"; exit 1; }
+          echo "version=$pkg" >> "$GITHUB_OUTPUT"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @hsa/extension build
+      - name: Verify manifest key -> extension ID and origins
+        run: |
+          node -e '
+            const c = require("crypto"), fs = require("fs");
+            const m = JSON.parse(fs.readFileSync("apps/extension/dist/manifest.json", "utf8"));
+            const pub = fs.readFileSync("apps/extension/manifest.key.pub", "utf8").trim();
+            if (m.key !== pub) throw new Error("dist manifest key differs from manifest.key.pub");
+            const h = c.createHash("sha256").update(Buffer.from(m.key, "base64")).digest("hex").slice(0, 32);
+            const id = [...h].map((x) => String.fromCharCode(97 + parseInt(x, 16))).join("");
+            const want = fs.readFileSync("apps/extension/EXTENSION_ID", "utf8").trim();
+            if (id !== want) throw new Error(`extension ID ${id} != EXTENSION_ID ${want}`);
+            const o = process.env.EXT_PAGES_ORIGIN.replace(/\/$/, "") + "/*";
+            if (!m.externally_connectable.matches.includes(o)) throw new Error(`externally_connectable lacks ${o}`);
+            if (m.version !== "${{ steps.ver.outputs.version }}") throw new Error("manifest version mismatch");
+            console.log(`ok: id ${id}, version ${m.version}, origins ${m.externally_connectable.matches.join(" ")}`);
+          '
+      - name: Zip
+        run: |
+          cd apps/extension/dist
+          zip -qr "$GITHUB_WORKSPACE/hsa-extension-${{ steps.ver.outputs.version }}.zip" .
+      - name: Create GitHub Release
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          f="hsa-extension-${{ steps.ver.outputs.version }}.zip"
+          gh release create "$TAG" "$f" --repo "$GITHUB_REPOSITORY" --title "Extension ${{ steps.ver.outputs.version }}" \
+            --notes "Unpacked Chrome extension ${{ steps.ver.outputs.version }} (ID $(cat apps/extension/EXTENSION_ID)). Allowed web app origins: $EXT_PAGES_ORIGIN ${EXT_EXTRA_ORIGINS}. Install/update: docs/web/EXTENSION_INSTALL.md (unzip over the old folder, then reload in chrome://extensions)."
+          echo "url=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url -q .url)" >> "$GITHUB_OUTPUT"
+      - name: Update app_meta.latest_ext_version (optional)
+        if: env.SUPABASE_SERVICE_ROLE_KEY != '' && env.SUPABASE_URL != ''
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          RELEASE_URL: ${{ steps.rel.outputs.url }}
+        run: |
+          auth=(-H "apikey: $SUPABASE_SERVICE_ROLE_KEY")
+          [[ "$SUPABASE_SERVICE_ROLE_KEY" == eyJ* ]] && auth+=(-H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY")
+          body="$(jq -nc --arg v "$VERSION" --arg u "$RELEASE_URL" '{latest_ext_version: $v, ext_download_url: $u}')"
+          out="$(curl -fsS -X PATCH "${SUPABASE_URL%/}/rest/v1/app_meta?id=eq.1" "${auth[@]}" \
+            -H "Content-Type: application/json" -H "Prefer: return=representation" -d "$body")"
+          [ "$(jq length <<<"$out")" = 1 ] || { echo "::error::app_meta row id=1 not updated (missing? run the first-time SQL in DEPLOY.md)"; exit 1; }
+          echo "app_meta.latest_ext_version = $VERSION"
+      - name: Note skipped app_meta update
+        if: env.SUPABASE_SERVICE_ROLE_KEY == '' || env.SUPABASE_URL == ''
+        run: echo "::notice::app_meta not updated (SUPABASE_SERVICE_ROLE_KEY secret or VITE_SUPABASE_URL variable missing). Update latest_ext_version in the Supabase SQL editor; see docs/web/RUNBOOK_WEB.md."

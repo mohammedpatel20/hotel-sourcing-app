@@ -7,6 +7,8 @@ const MIN: Level = (typeof __LOG_LEVEL__ !== "undefined" && __LOG_LEVEL__ in ORD
 const SECRET = /(cookie|authorization|apikey|api_key|password|secret|access_token|refresh_token|csrf|sessionid|^key$|Key$)/i;
 /** Values that look like IG session material are scrubbed even inside strings. */
 const SECRET_IN_TEXT = /(sessionid|csrftoken|ds_user_id|authorization)=([^;&\s]+)/gi;
+/** Anthropic keys, bearer tokens and JWT-looking strings are masked wherever they appear. */
+const TOKEN_IN_TEXT = /sk-ant-[A-Za-z0-9_-]+|Bearer\s+[^\s"',;]+|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]*)?/g;
 
 export type Bindings = Record<string, unknown>;
 export interface Logger {
@@ -21,9 +23,10 @@ let sink: ((entry: Bindings) => void) | null = null;
 export function setLogSink(fn: ((entry: Bindings) => void) | null) { sink = fn; }
 
 export function redact(v: unknown, depth = 0): unknown {
-  if (typeof v === "string") return v.replace(SECRET_IN_TEXT, "$1=[redacted]");
-  if (depth > 5 || v === null || typeof v !== "object") return v;
-  if (v instanceof Error) return { name: v.name, message: redact(v.message), stack: v.stack };
+  if (typeof v === "string") return v.replace(SECRET_IN_TEXT, "$1=[redacted]").replace(TOKEN_IN_TEXT, "[redacted]");
+  if (v === null || typeof v !== "object") return v;
+  if (depth > 5) return "[depth limit]";
+  if (v instanceof Error) return { name: v.name, message: redact(v.message), stack: redact(v.stack) };
   if (Array.isArray(v)) return v.map((x) => redact(x, depth + 1));
   const out: Bindings = {};
   for (const [k, val] of Object.entries(v as Bindings)) {

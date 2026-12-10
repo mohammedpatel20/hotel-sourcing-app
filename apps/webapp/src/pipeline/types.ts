@@ -30,6 +30,11 @@ export interface JobCtx {
   userId: string;
   workerId: string;
   ig: IgState;
+  /**
+   * Aborted when the job lease is lost (web_touch_job returned false): another worker may own the job now.
+   * ctx.supabase then refuses new queries and bridge/LLM calls throw LeaseLostError; the loop records nothing.
+   */
+  signal?: AbortSignal;
   /** Extra events row (entity 'job', entity_id = job id, hotel_id = job's hotel). */
   emit(kind: string, data?: object): Promise<void>;
 }

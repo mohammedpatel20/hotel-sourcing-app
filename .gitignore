@@ -16,7 +16,7 @@ test-results/
 playwright-report/
 cookies*.txt
 *.session
-logs/
+/logs/
 # media and outputs (restored from v1 + additions)
 raw/
 finals/

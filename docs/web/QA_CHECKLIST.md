@@ -1,0 +1,59 @@
+# QA_CHECKLIST.md — live manual check of the browser app (Mo)
+
+What the automated suites already cover (no need to repeat by hand): login/redirects, import, the full pipeline with a **mock** extension and synthetic LLM, QC (approve / needs editing -> v2 / reject -> replacement), export names + CSV, sourcer2 read-only view, admin reassign (`apps/webapp/e2e/`), and the real extension loading + "connected / no folder" in Settings (`e2e/extension.spec.ts`). What only you can check: **real Instagram, real folder writes, real encoding, real Claude, Windows**.
+
+Rules: use your own Instagram account (accepted), one real hotel only, stop at the first red item and note it (screenshot + what you clicked + time). Never paste the API key or the service key anywhere except where the steps say.
+
+## 0. Prepare (10 min)
+- [ ] Chrome 116+ (Mac first, Windows later). `chrome://version` -> note the version.
+- [ ] Web app URL ready (local `http://localhost:3200` with `VITE_BRIDGE=extension`, or the GitHub Pages URL once OPS deployed it).
+- [ ] If testing the Pages URL: the extension must be built with `EXT_PAGES_ORIGIN=https://<owner>.github.io` (otherwise Settings shows "missing").
+- [ ] Your account exists and is **active** (admin activates new users in Team). Sign in -> you land on Hotels.
+- [ ] Admin has stored the real Anthropic key in `app_secrets` (`anthropic_api_key`) if you want live AI; with the placeholder `replay-mode` the AI steps are synthetic (still useful for a dry run).
+
+## 1. Load the extension (unpacked)
+- [ ] `chrome://extensions` -> Developer mode -> Load unpacked -> folder containing `manifest.json`.
+- [ ] Card shows ID `fohmobnmgijkpiplkbppnbhgdpdncook`, no red "Errors" button.
+- [ ] Web app Settings -> Extension: **connected**, version shown, H.264 encoding **yes**.
+- [ ] Banner "No working folder chosen" is shown (expected before step 2).
+
+## 2. Pick the folder
+- [ ] Settings -> "Open extension settings" opens the extension page.
+- [ ] Choose folder -> create `HotelSourcing` (Documents). Choose **Allow on every visit**.
+- [ ] Back in the web app (wait up to 30 s or "Check again"): Working folder **yes** + folder name; banner gone.
+- [ ] Restart Chrome -> folder still ready (or a "re-grant" button that works in one click).
+
+## 3. Log into Instagram
+- [ ] Open https://www.instagram.com/ in the same Chrome profile and log in with your account.
+- [ ] Web app Settings -> Instagram **yes** after a refresh; worker card shows "online", IG requests today `0 / 300`.
+
+## 4. One real hotel, end to end
+- [ ] Hotels -> Import -> paste one line: `hotel_id,hotel_name,city,country,ig_hint` + a real hotel you know has reels (ig_hint optional). Result: Inserted 1.
+- [ ] Press **Start processing**. Status bar turns blue "Processing — keep this tab open". Keep the tab open (do not close or sleep the laptop).
+- [ ] A pinned background Instagram tab appears; actions are slow (3–6 s apart) — expected.
+- [ ] Hotel goes finding -> listing -> scouting -> sourcing -> reviewing (refresh Hotels). Right IG account found? (check the @handle link)
+- [ ] Folder: `raw/<hotelId>/*.mp4` appear, then `clips/<hotelId>/*_v1.mp4`.
+- [ ] Open a clip file in a player: portrait 720x1280, silent, < 30 s, < 10 MB, plays smoothly, no text/logo/black bars.
+- [ ] Hotel detail: clips play inside the page (select a card). Try A / E / R / 1-5 / J / K keys.
+- [ ] Approve a few; **Needs editing** one with a clear remark -> a `v2` card appears within a minute or two and the cut changed as asked.
+- [ ] **Reject** one with a reason -> a replacement clip (different reel) appears in the same slot.
+- [ ] Jobs page: no red failed jobs (if any: note type + error text). "Updated" column shows seconds/minutes ago.
+- [ ] Press **Export** (confirm if clips are still pending). Folder `export/<HotelID> - <Hotel Name>/` contains `<Hotel Name>_<category>_01.mp4` ... and `submission.csv`; CSV opens in Excel/Numbers with one row (IDs, IG links, file paths).
+- [ ] Hotel status **exported**; `raw/<hotelId>/` is deleted.
+- [ ] Jobs page / Hotels: LLM cost shown (live mode) and plausible (cents per hotel).
+- [ ] Press **Stop**; status bar goes back to "Processing stopped".
+
+## 5. Safety behaviour (quick)
+- [ ] Open the web app in a second tab while processing: the second tab says it runs in another tab and does not double-process.
+- [ ] Log out of Instagram mid-run: banner "Not logged into Instagram", Instagram jobs pause, non-IG jobs continue; log back in -> resumes.
+- [ ] A second user (sourcer2) opening your hotel sees posters + "QC on owner's computer" and cannot QC.
+- [ ] If Instagram ever shows a challenge/captcha: Settings shows Instagram paused ~3 h. Solve it in the IG tab; do not keep retrying.
+
+## 6. Windows (same steps 1–4, short)
+- [ ] Chrome on Windows 10/11: load unpacked (same ID), pick a folder under `Documents`, log into Instagram.
+- [ ] One hotel end to end; check file names in Explorer (no odd characters), `submission.csv` opens in Excel with correct columns and accents.
+- [ ] H.264 encoding **yes** in Settings (if **no**: note GPU/driver; clip cutting cannot work on that machine).
+- [ ] Encode speed: note roughly how long a hotel's 10 clips took.
+
+## Report back
+For each red item: step number, screenshot, time, hotel ID. Logs: `chrome://extensions` -> extension -> "service worker" -> Inspect -> Console (copy the last lines), and the web app tab's DevTools Console.

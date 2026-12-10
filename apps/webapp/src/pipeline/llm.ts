@@ -110,6 +110,12 @@ export interface LlmCtx {
   log: Logger;
   emit(kind: string, data?: object): Promise<void>;
   jobId?: string;
+  /** Job lease signal: aborted -> the request is cancelled and no result is used. */
+  signal?: AbortSignal;
+}
+
+function throwIfAborted(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) throw Object.assign(new Error("job lease lost; llm call aborted"), { name: "LeaseLostError" });
 }
 
 export interface LlmRequest<T> {
@@ -177,7 +183,7 @@ function mapApiError(err: unknown): Error {
   return err as Error;
 }
 
-async function callLive<T>(req: LlmRequest<T>, log: Logger): Promise<{ output: T; usage: LlmUsage }> {
+async function callLive<T>(req: LlmRequest<T>, log: Logger, signal?: AbortSignal): Promise<{ output: T; usage: LlmUsage }> {
   const system: Anthropic.TextBlockParam[] = [
     { type: "text", text: PROMPTS.rules, cache_control: { type: "ephemeral" } },
     { type: "text", text: PROMPTS[req.agent], cache_control: { type: "ephemeral" } },
@@ -191,6 +197,7 @@ async function callLive<T>(req: LlmRequest<T>, log: Logger): Promise<{ output: T
 
   for (let attempt = 1; attempt <= 2; attempt++) {
     let msg: Anthropic.Message;
+    throwIfAborted(signal);
     try {
       msg = await anthropic().messages.create({
         model: req.model,
@@ -199,8 +206,9 @@ async function callLive<T>(req: LlmRequest<T>, log: Logger): Promise<{ output: T
         messages,
         ...(thinking ? { thinking } : {}),
         output_config: { effort: "low", format: { type: "json_schema", schema: req.jsonSchema } },
-      });
+      }, signal ? { signal } : undefined);
     } catch (err) {
+      throwIfAborted(signal);
       throw mapApiError(err);
     }
     usage = addUsage(usage, usageOf(msg));
@@ -222,8 +230,9 @@ export async function callLlm<T>(req: LlmRequest<T>, ctx: LlmCtx): Promise<LlmRe
   let usage = ZERO;
   let source: LlmResult<T>["source"];
 
+  throwIfAborted(ctx.signal);
   if (config.mode === "live") {
-    const r = await callLive(req, ctx.log);
+    const r = await callLive(req, ctx.log, ctx.signal);
     output = r.output;
     usage = r.usage;
     source = "live";
@@ -246,6 +255,7 @@ export async function callLlm<T>(req: LlmRequest<T>, ctx: LlmCtx): Promise<LlmRe
   const cost = source === "live" ? costUsd(req.model, usage) : 0;
   const data = { agent: req.agent, model: req.model, ...usage, costUsd: cost, durationMs, replay: source !== "live", ...(ctx.jobId ? { jobId: ctx.jobId } : {}) };
   ctx.log.info({ ...data, source }, "llm_call");
-  await ctx.emit("llm_call", data);
+  await ctx.emit("llm_call", data); // still recorded after a lost lease: the cost was spent
+  throwIfAborted(ctx.signal);
   return { output, usage, costUsd: cost, durationMs, source };
 }

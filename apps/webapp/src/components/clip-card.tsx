@@ -1,12 +1,15 @@
 // QC clip card (ported from MVP components/clip-card.tsx). Owner: plays the local clip via the extension (clip.read).
 // Non-owner: poster image (clips.poster_b64) + "QC on owner's computer".
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { QcAction } from "@hsa/shared/schemas";
 import { HARD_REJECTS } from "@hsa/shared/rules";
 import { ACTION_KEY, ACTION_LABEL, type Draft } from "../lib/qc";
-import { useClipUrl } from "../lib/clip-url";
+import { isMissingFileCode, useClipUrl } from "../lib/clip-url";
+import { recutClip } from "../lib/data";
+import { posterSrc } from "../lib/format";
 import type { QcClip } from "../lib/types";
 import { QcBadge } from "./badges";
+import { useToast } from "./toast";
 import { Badge, Button, cn, Select, Textarea } from "./ui";
 
 export interface ClipCardProps {
@@ -26,15 +29,21 @@ export interface ClipCardProps {
 
 const actionVariant = { approve: "approve", needs_editing: "edit", reject: "reject" } as const;
 
-function Poster({ b64, note }: { b64: string | null; note?: string }) {
+function Poster({ b64, note, children }: { b64: string | null; note?: string; children?: ReactNode }) {
+  const src = posterSrc(b64);
   return (
     <div className="relative h-full w-full">
-      {b64 ? (
-        <img src={b64.startsWith("data:") ? b64 : `data:image/jpeg;base64,${b64}`} alt="Clip poster" className="h-full w-full object-contain" data-testid="clip-poster" />
+      {src ? (
+        <img src={src} alt="Clip poster" className="h-full w-full object-contain" data-testid="clip-poster" />
       ) : (
         <div className="flex h-full items-center justify-center text-xs text-slate-400">No poster</div>
       )}
-      {note && <div className="absolute inset-x-0 bottom-0 bg-black/60 px-2 py-1 text-center text-[11px] text-white">{note}</div>}
+      {(note || children) && (
+        <div className="absolute inset-x-0 bottom-0 bg-black/60 px-2 py-1 text-center text-[11px] text-white">
+          {note}
+          {children}
+        </div>
+      )}
     </div>
   );
 }
@@ -45,7 +54,20 @@ export function ClipCard({ clip, draft, igUrl, local, canQc, focused, large, onF
   const reviewed = clip.qc_status !== "pending";
   const disabled = reviewed || !canQc;
   const needRemark = draft.pending !== null && draft.remark.trim() === "";
-  const { url, error, loading } = useClipUrl(clip.hotel_id, clip.local_name, local && Boolean(focused), clip.id);
+  const { url, error, errorCode, loading } = useClipUrl(clip.hotel_id, clip.local_name, local && Boolean(focused), clip.id);
+  const toast = useToast();
+  const [recut, setRecut] = useState<"idle" | "busy" | "queued">("idle");
+  const onRecut = async () => {
+    setRecut("busy");
+    try {
+      await recutClip(clip);
+      setRecut("queued");
+      toast.success(`Re-cut queued: ${clip.label} (new version after download)`);
+    } catch (e) {
+      setRecut("idle");
+      toast.error(e instanceof Error ? e.message : "Re-cut failed");
+    }
+  };
 
   useEffect(() => {
     if (focused && !large) ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -62,6 +84,25 @@ export function ClipCard({ clip, draft, igUrl, local, canQc, focused, large, onF
   if (!local) media = <Poster b64={clip.poster_b64} note="QC on owner's computer" />;
   else if (!clip.local_name) media = <div className="flex h-full items-center justify-center text-xs text-slate-400">No file yet</div>;
   else if (url) media = <video ref={video} src={url} className="h-full w-full object-contain" muted loop playsInline controls preload="metadata" data-testid="clip-video" />;
+  else if (error && isMissingFileCode(errorCode))
+    media = (
+      <Poster b64={clip.poster_b64} note="File not on this computer — re-cut">
+        {canQc && (
+          <Button
+            size="sm"
+            className="ml-2 h-5 px-1.5 text-[11px]"
+            data-testid="clip-recut"
+            disabled={recut !== "idle"}
+            onClick={(e) => {
+              e.stopPropagation();
+              void onRecut();
+            }}
+          >
+            {recut === "queued" ? "Queued" : recut === "busy" ? "..." : "Re-cut"}
+          </Button>
+        )}
+      </Poster>
+    );
   else if (error) media = <Poster b64={clip.poster_b64} note={error} />;
   else media = <Poster b64={clip.poster_b64} note={loading ? "Loading clip..." : "Select to play"} />;
 

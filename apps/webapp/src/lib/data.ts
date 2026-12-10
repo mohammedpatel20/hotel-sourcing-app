@@ -100,6 +100,21 @@ export async function applyQcAction(input: { clipId: string; action: QcAction; r
   return { clip: res.clip ?? null, enqueuedJobId: res.enqueued_job_id ?? null };
 }
 
+/**
+ * Re-cut a clip whose file is not on this computer (hotel reassigned: files stay on the previous owner's disk).
+ * Queues download_reel for the same reel/slot with version + 1; the pipeline then downloads into this computer's
+ * folder and inspect_and_cut makes a new pending version. Own dedupe key so it does not collide with the done
+ * original download_reel:{reelId}.
+ */
+export async function recutClip(clip: Pick<WebClip, "id" | "hotel_id" | "reel_id" | "category" | "slot" | "version">): Promise<string | null> {
+  const reel = check(await supabase.from("reels").select("ig_code").eq("id", clip.reel_id).maybeSingle()) as { ig_code: string } | null;
+  if (!reel) throw new DbError("Reel not found", "P0002");
+  const payload = { hotelId: clip.hotel_id, reelId: clip.reel_id, igCode: reel.ig_code, category: clip.category, slot: clip.slot, version: clip.version + 1 };
+  const row = check(await supabase.rpc("web_enqueue_job", { p_type: "download_reel", p_payload: payload, p_dedupe_key: `recut:${clip.id}`, p_not_before: null })) as { id?: string } | null;
+  log.info({ clipId: clip.id, hotelId: clip.hotel_id, jobId: row?.id ?? null, kind: "recut" }, "re-cut queued");
+  return row?.id ?? null;
+}
+
 // ---------------- import ----------------
 export interface ImportRow { portalId: string; name: string; city: string | null; country: string | null; igHint: string | null }
 export async function importHotels(rows: ImportRow[]): Promise<{ inserted: number; skipped: number }> {

@@ -16,6 +16,17 @@ function b64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
+/** clip.read failure with the bridge error code (NOT_DOWNLOADED = file not in this computer's folder). */
+export class ClipReadError extends Error {
+  override name = "ClipReadError";
+  constructor(readonly code: string, message: string) {
+    super(message);
+  }
+}
+
+/** The clip file is not on this computer (e.g. hotel reassigned: files stay on the previous owner's disk). */
+export const isMissingFileCode = (code: string | null) => code === "NOT_DOWNLOADED" || code === "BAD_REQUEST";
+
 async function readClip(hotelId: string, localName: string, clipId?: string): Promise<string> {
   const bridge = await getBridge();
   const started = performance.now();
@@ -23,7 +34,7 @@ async function readClip(hotelId: string, localName: string, clipId?: string): Pr
   let offset = 0;
   for (let guard = 0; guard < 64; guard++) {
     const r = await bridge.call({ kind: "clip.read", hotelId, localName, offset, length: CHUNK });
-    if (!r.ok) throw new Error(r.error.code === "NO_FOLDER" ? "No folder chosen in the extension (open extension settings)" : `${r.error.code}: ${r.error.message}`);
+    if (!r.ok) throw new ClipReadError(r.error.code, r.error.code === "NO_FOLDER" ? "No folder chosen in the extension (open extension settings)" : `${r.error.code}: ${r.error.message}`);
     const bytes = b64ToBytes(r.result.b64);
     parts.push(bytes);
     offset += bytes.length;
@@ -56,17 +67,20 @@ function load(hotelId: string, localName: string, clipId?: string): Promise<stri
 export function useClipUrl(hotelId: string, localName: string | null, enabled: boolean, clipId?: string) {
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   useEffect(() => {
     if (!enabled || !localName) return;
     let alive = true;
     setLoading(true);
     setError(null);
+    setErrorCode(null);
     load(hotelId, localName, clipId).then(
       (u) => alive && (setUrl(u), setLoading(false)),
       (e: unknown) => {
         if (!alive) return;
         setError(e instanceof Error ? e.message : String(e));
+        setErrorCode(e instanceof ClipReadError ? e.code : null);
         setLoading(false);
         log.warn({ hotelId, clipId, err: e }, "clip read failed");
       },
@@ -75,5 +89,5 @@ export function useClipUrl(hotelId: string, localName: string | null, enabled: b
       alive = false;
     };
   }, [hotelId, localName, enabled, clipId]);
-  return { url, error, loading };
+  return { url, error, errorCode, loading };
 }

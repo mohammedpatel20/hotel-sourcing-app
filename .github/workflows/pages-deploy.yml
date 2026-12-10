@@ -1,0 +1,76 @@
+# Build the static web app with PUBLIC config (repository variables, not secrets) and deploy it to GitHub Pages.
+# Repo settings -> Pages -> Source: "GitHub Actions". Required variables: VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY.
+# Optional: VITE_EXTENSION_ID (defaults to apps/extension/EXTENSION_ID). See docs/web/DEPLOY.md.
+name: pages-deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false # never cut a deployment in half
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      VITE_BASE: /${{ github.event.repository.name }}/
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      VITE_EXTENSION_ID: ${{ vars.VITE_EXTENSION_ID }}
+      VITE_BRIDGE: extension
+      VITE_LLM_MODE: live
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check public config
+        run: |
+          fail=0
+          for v in VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY; do
+            [ -n "${!v}" ] || { echo "::error::repository variable $v is not set (Settings -> Secrets and variables -> Actions -> Variables)"; fail=1; }
+          done
+          case "$VITE_SUPABASE_URL" in https://*) ;; *) echo "::error::VITE_SUPABASE_URL must be https://<ref>.supabase.co"; fail=1;; esac
+          # never ship a service-role/secret key in the bundle
+          case "$VITE_SUPABASE_ANON_KEY" in sb_secret_*) echo "::error::VITE_SUPABASE_ANON_KEY is a secret key; use the anon/publishable key"; fail=1;; esac
+          if [[ "$VITE_SUPABASE_ANON_KEY" == eyJ* ]]; then
+            p="$(cut -d. -f2 <<<"$VITE_SUPABASE_ANON_KEY" | tr '_-' '/+')"; while (( ${#p} % 4 )); do p="$p="; done
+            base64 -d <<<"$p" 2>/dev/null | grep -q '"role" *: *"service_role"' && { echo "::error::VITE_SUPABASE_ANON_KEY is the service_role key; use the anon key"; fail=1; }
+          fi
+          exit $fail
+      - name: Default extension ID from the repo
+        if: env.VITE_EXTENSION_ID == ''
+        run: echo "VITE_EXTENSION_ID=$(tr -d '[:space:]' < apps/extension/EXTENSION_ID)" >> "$GITHUB_ENV"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @hsa/webapp build
+      - name: SPA fallback (404.html = index.html) and no Jekyll
+        run: |
+          cp apps/webapp/dist/index.html apps/webapp/dist/404.html
+          touch apps/webapp/dist/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/webapp/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

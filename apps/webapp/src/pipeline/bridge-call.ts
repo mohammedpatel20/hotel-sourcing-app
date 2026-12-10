@@ -5,10 +5,44 @@ import { BridgeCallError, RetryableError } from "./errors";
 import { breakerStatus, breakerUntil, isBreakerCode, LOGGED_OUT_RETRY_MS, secondsToUtcMidnight } from "./breaker";
 import type { JobCtx } from "./types";
 
-type CallCtx = Pick<JobCtx, "bridge" | "log">;
+type CallCtx = Pick<JobCtx, "bridge" | "log"> & { signal?: AbortSignal };
+
+/** Clips endpoint page size used by the extension's ig.listReels (apps/extension/src/ig/controller.ts PAGE_SIZE). */
+export const IG_PAGE_SIZE = 12;
+
+/**
+ * Estimated Instagram requests for one bridge call, charged to the daily budget before the call (review M3).
+ * ig.search / ig.profile: 1 (a fallback page load can add one). ig.listReels: profile lookup + one clips page per 12
+ * reels = ceil(limit/12) + 1. reel.download: 1 (media info), 0 when the raw file is known to be local (the extension
+ * then answers alreadyPresent without touching Instagram; download_reel charges 1 afterwards if it was not).
+ * Anything else (covers, media, folder) makes no Instagram page request: 0.
+ */
+export function igCost(req: { kind: BridgeKind; limit?: number }, opts: { rawLocal?: boolean } = {}): number {
+  switch (req.kind) {
+    case "ig.search":
+    case "ig.profile":
+      return 1;
+    case "ig.listReels":
+      return Math.ceil(Math.max(1, req.limit ?? IG_PAGE_SIZE) / IG_PAGE_SIZE) + 1;
+    case "reel.download":
+      return opts.rawLocal ? 0 : 1;
+    default:
+      return 0;
+  }
+}
+
+/** Thrown when the job lease was lost: the loop neither completes nor fails the job (another worker owns it). */
+export class LeaseLostError extends Error {
+  override name = "LeaseLostError";
+}
+
+export function throwIfLeaseLost(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) throw new LeaseLostError("job lease lost; handler aborted");
+}
 
 /** Call the extension; ok -> result, error -> BridgeCallError. Extension gone -> RetryableError (60 s). */
 export async function callBridge<K extends BridgeKind>(ctx: CallCtx, req: RequestOf<K>): Promise<BridgeResult<K>> {
+  throwIfLeaseLost(ctx.signal);
   const t0 = performance.now();
   let resp;
   try {
@@ -20,6 +54,7 @@ export async function callBridge<K extends BridgeKind>(ctx: CallCtx, req: Reques
     throw new RetryableError(`bridge ${req.kind}: ${(err as Error).message}`, { cause: err });
   }
   const durationMs = Math.round(performance.now() - t0);
+  throwIfLeaseLost(ctx.signal); // a lost lease while the extension worked: drop the result, write nothing
   if (resp.ok) {
     ctx.log.debug({ kind: req.kind, durationMs }, "bridge ok");
     return resp.result;
@@ -42,6 +77,8 @@ export async function tripBreaker(ctx: Pick<JobCtx, "supabase" | "log" | "ig">, 
 
 /** Take n units of the daily IG budget; exhausted -> local IG pause until UTC midnight + RetryableError. */
 export async function takeBudget(ctx: JobCtx, n = 1): Promise<void> {
+  if (n <= 0) return;
+  throwIfLeaseLost(ctx.signal);
   const { data, error } = await ctx.supabase.rpc("web_ig_take_budget", { p_worker: ctx.workerId, p_n: n });
   if (error) throw new RetryableError(`web_ig_take_budget: ${error.message}`, { cause: error });
   if (data === true) return;
@@ -53,11 +90,11 @@ export async function takeBudget(ctx: JobCtx, n = 1): Promise<void> {
 }
 
 /**
- * One Instagram page action: budget, then call; breaker codes pause IG and requeue the job after the pause,
+ * One Instagram bridge call: budget (igCost estimate, or opts.cost), then call; breaker codes pause IG and requeue the job after the pause,
  * logged out pauses IG locally for a few minutes. Other errors propagate as BridgeCallError.
  */
-export async function igCall<K extends BridgeKind>(ctx: JobCtx, req: RequestOf<K>): Promise<BridgeResult<K>> {
-  await takeBudget(ctx, 1);
+export async function igCall<K extends BridgeKind>(ctx: JobCtx, req: RequestOf<K>, opts: { cost?: number } = {}): Promise<BridgeResult<K>> {
+  await takeBudget(ctx, opts.cost ?? igCost(req as { kind: BridgeKind; limit?: number }));
   try {
     return await callBridge(ctx, req);
   } catch (err) {

@@ -19,7 +19,7 @@ export function sanitizeName(s: string): string {
     .trim()
     .replace(/^[.\s]+|[.\s]+$/g, "")
     .slice(0, MAX_NAME)
-    .trim();
+    .replace(/[.\s]+$/, ""); // again after slice: Windows rejects names ending in "." or " "
 }
 
 export function exportFolderName(portalId: string, hotelName: string): string {
@@ -65,5 +65,6 @@ export interface SubmissionHotel {
 export function submissionCsv(hotel: SubmissionHotel, folder: string, files: readonly ExportFile[], igUrls: readonly (string | null)[], exportedAt = new Date()): string {
   const links = [...new Set(igUrls.filter((u): u is string => !!u))].join(";");
   const row = [hotel.portalId, hotel.name, hotel.city ?? "", hotel.country ?? "", links, files.map((f) => `${folder}/${f.to}`).join(";"), exportedAt.toISOString()];
-  return Papa.unparse([[...SUBMISSION_HEADER], row], { newline: "\n" }) + "\n";
+  // escapeFormulae: cells starting with = + - @ tab CR get a leading ' (CSV formula injection when opened in Excel).
+  return Papa.unparse([[...SUBMISSION_HEADER], row], { newline: "\n", escapeFormulae: true }) + "\n";
 }

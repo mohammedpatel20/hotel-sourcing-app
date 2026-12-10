@@ -59,6 +59,8 @@ export async function getBridge(): Promise<Bridge> {
   if (import.meta.env.VITE_BRIDGE === "mock") {
     const { createMockBridge } = await import("./bridge-mock");
     current = createMockBridge();
+    // e2e hook (mock builds only): Playwright reads the calls the mock received (e.g. hotel.export names/CSV).
+    (globalThis as { __hsaMockBridge?: Bridge }).__hsaMockBridge = current;
   } else {
     current = createExtensionBridge();
   }

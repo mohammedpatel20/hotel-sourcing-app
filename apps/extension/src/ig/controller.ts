@@ -2,7 +2,7 @@
 // session; every page action (fetch or navigation) is serialised and spaced 3–6 s apart (human pace).
 // Prefers the JSON the site's web client already loads; falls back to page HTML/DOM.
 import type { BridgeResult, IgReel } from "@hsa/ig-bridge";
-import { IG_MAX_GAP_MS, IG_MIN_GAP_MS, IG_ORIGIN } from "../config";
+import { IG_MAX_GAP_MS, IG_MIN_GAP_MS, IG_ORIGIN, isIgUrl } from "../config";
 import { BridgeFailure, fail } from "../errors";
 import { createLogger, since, type Logger } from "../log";
 import {
@@ -56,7 +56,7 @@ async function existingTab(): Promise<number | null> {
   if (typeof id !== "number") return null;
   try {
     const t = await chrome.tabs.get(id);
-    return t.url?.startsWith(IG_ORIGIN) || t.pendingUrl?.startsWith(IG_ORIGIN) ? id : null;
+    return isIgUrl(t.url) || isIgUrl(t.pendingUrl) ? id : null;
   } catch { return null; }
 }
 

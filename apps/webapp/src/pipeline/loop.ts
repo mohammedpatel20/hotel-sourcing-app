@@ -3,11 +3,14 @@
 // (hello) when due, compute claimable types (breaker/budget/folder), web_claim_job, run the handler with a
 // web_touch_job lease, then web_complete_job or web_fail_job (backoff / keep-attempt / permanent).
 // Background: web_worker_heartbeat every 20 s, web_requeue_stale every 60 s.
+// Lease lost (web_touch_job -> false): the handler's AbortSignal fires, its DB client refuses new queries, bridge and
+// LLM calls throw, and the loop neither completes nor fails the job (another worker may own it now; review M5).
 import { ZodError } from "zod";
 import { JobPayloadByType, JobType } from "@hsa/shared/schemas";
 import type { Bridge } from "../lib/bridge";
 import type { Logger } from "../lib/log";
 import { claimableTypes, readinessState, type PipelineState, type Readiness } from "./breaker";
+import { throwIfLeaseLost } from "./bridge-call";
 import { BridgeCallError, FatalError, RetryableError } from "./errors";
 import type { Db, IgState, JobCtx, JobHandler, ParsedJob } from "./types";
 
@@ -19,6 +22,22 @@ export const TOUCH_MS = 30_000;
 export const REQUEUE_MS = 60_000;
 export const HELLO_MS = 15_000;
 export const STALE_TIMEOUT = "2 minutes";
+
+/** Wrap the DB client so no new query starts once the lease is lost (reads and writes; the job is not ours). */
+export function leaseGuardedDb(db: Db, signal: AbortSignal): Db {
+  return new Proxy(db, {
+    get(target, prop) {
+      const v: unknown = Reflect.get(target, prop, target);
+      if (typeof v !== "function") return v;
+      const fn = (v as (...a: unknown[]) => unknown).bind(target);
+      if (prop !== "from" && prop !== "rpc" && prop !== "schema") return fn;
+      return (...a: unknown[]) => {
+        throwIfLeaseLost(signal);
+        return fn(...a);
+      };
+    },
+  });
+}
 
 export interface JobRowLite {
   id: string;
@@ -206,16 +225,22 @@ export class PipelineRunner {
     const ms = () => Math.round(performance.now() - t0);
     this.current = { jobId: row.id, type: row.type, hotelId: row.hotel_id, startedAt: new Date().toISOString() };
     this.changed();
+    const leaseAc = new AbortController();
     const lease = setInterval(() => {
+      if (leaseAc.signal.aborted) return;
       supabase
         .rpc("web_touch_job", { p_id: row.id, p_worker: workerId })
         .then(({ data, error }) => {
           if (error) jlog.warn({ err: error }, "job heartbeat failed");
-          else if (data === false) jlog.warn("job lease lost (requeued as stale?)");
+          else if (data === false && !leaseAc.signal.aborted) {
+            jlog.warn("job lease lost (requeued as stale?); aborting handler");
+            leaseAc.abort();
+          }
         }, (err: unknown) => jlog.warn({ err }, "job heartbeat failed"));
     }, this.d.touchMs ?? TOUCH_MS);
     const ctx: JobCtx = {
-      supabase,
+      supabase: leaseGuardedDb(supabase, leaseAc.signal),
+      signal: leaseAc.signal,
       bridge: this.d.bridge,
       log: jlog,
       userId: this.d.userId,
@@ -232,12 +257,18 @@ export class PipelineRunner {
       const handler = this.d.handlers[job.type];
       if (!handler) throw new FatalError(`no handler for ${job.type}`);
       await handler(job, ctx);
+      throwIfLeaseLost(leaseAc.signal);
       const { data, error } = await supabase.rpc("web_complete_job", { p_id: row.id, p_worker: workerId }).maybeSingle();
       if (error) throw new RetryableError(`web_complete_job failed: ${error.message}`);
       if (!data) jlog.warn({ durationMs: ms() }, "job finished but lease was lost; result not recorded");
       else jlog.info({ durationMs: ms() }, "job done");
       this.counts.done++;
     } catch (err) {
+      if (leaseAc.signal.aborted) {
+        // Not ours any more: do not complete or fail (that would clobber the new owner's run).
+        jlog.warn({ err, durationMs: ms() }, "job abandoned after lease loss; nothing recorded");
+        return;
+      }
       const cls = classifyError(err, row.attempts);
       if (err instanceof BridgeCallError && err.code === "NO_FOLDER") this.readiness = { ...this.readiness, folderReady: false };
       const willRetry = cls.retry && (cls.keepAttempt || row.attempts < row.max_attempts);

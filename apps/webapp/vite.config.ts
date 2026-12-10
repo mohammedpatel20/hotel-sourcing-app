@@ -33,6 +33,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), tailwindcss(), csp(mode, env.VITE_SUPABASE_URL || "http://127.0.0.1:55321")],
     server: { port: 3200, strictPort: true },
     preview: { port: 3201, strictPort: true },
-    build: { target: "es2022", sourcemap: true, chunkSizeWarningLimit: 2000 },
+    // No source maps in the published build (Pages is public); dev server keeps its own maps.
+    build: { target: "es2022", sourcemap: false, chunkSizeWarningLimit: 2000 },
   };
 });

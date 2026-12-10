@@ -5,7 +5,7 @@ The extension is the web app's media engine: it talks to Instagram in your own l
 Extension ID (fixed by the manifest `key`): **`fohmobnmgijkpiplkbppnbhgdpdncook`** (also in `apps/extension/EXTENSION_ID`; the web app reads it from `VITE_EXTENSION_ID`).
 
 ## Install (Chrome 116+, Mac or Windows)
-1. Get the extension folder: unzip the release zip, or build it: `pnpm --filter @hsa/extension build` -> `apps/extension/dist/`.
+1. Get the extension folder: unzip the release zip, or build it: `pnpm --filter @hsa/extension build --dev` (local web app on localhost:3200/3201) -> `apps/extension/dist/`.
 2. Chrome -> `chrome://extensions` -> turn on **Developer mode** (top right).
 3. **Load unpacked** -> select the folder that contains `manifest.json` (`dist/`).
 4. Check the card shows ID `fohmobnmgijkpiplkbppnbhgdpdncook`. If the ID differs, the build lost its `key`; rebuild from the repo.
@@ -22,9 +22,9 @@ Extension ID (fixed by the manifest `key`): **`fohmobnmgijkpiplkbppnbhgdpdncook`
 Unpacked extensions don't auto-update. When the web app shows "extension update available": download/unzip the new release over the old folder (same path), then `chrome://extensions` -> the extension's **reload** button. The ID stays the same; your folder choice and portal setting are kept.
 
 ## Build options (OPS)
-- `EXT_PAGES_ORIGIN=https://<owner>.github.io pnpm --filter @hsa/extension build` adds the deployed web app origin to `externally_connectable` **and** to the in-code `sender.origin` allow-list (exact match). Without it only `http://localhost:3200` and `:3201` can talk to the extension.
+- `EXT_PAGES_ORIGIN=https://<owner>.github.io pnpm --filter @hsa/extension build` adds the deployed web app origin to `externally_connectable` **and** to the in-code `sender.origin` allow-list (exact match). Release builds trust ONLY these origins (review M2); `http://localhost:3200`/`:3201` are trusted only with `--dev` or `EXT_DEV_ORIGINS=1`. A build with no origin at all warns and no page can connect.
 - `EXT_EXTRA_ORIGINS=https://a.example,https://b.example` adds more exact origins (custom domain).
-- `node build.mjs --dev` -> debug log level + inline source maps.
+- `node build.mjs --dev` -> debug log level + inline source maps + localhost:3200/3201 origins.
 - The signing key lives in `apps/extension/.keys/` (gitignored, never commit). Only the public key (`apps/extension/manifest.key.pub`) is committed; it alone fixes the ID for unpacked loads. Keep the private key safe in case the extension is ever packed (.crx) or published.
 
 ## Permissions and why

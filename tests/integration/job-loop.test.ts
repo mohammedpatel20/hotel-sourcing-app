@@ -25,7 +25,9 @@ let hotelId = "";
 async function enqueue(): Promise<string> {
   const args = enqueueArgs(
     { type: "list_reels", payload: { hotelId, handle: `itest_${randomUUID().slice(0, 8)}`, limit: 5 } },
-    { dedupeKey: `itest:${randomUUID()}` },
+    // not_before in the past: our jobs sort before any other queued local job (e.g. list_reels left by other suites
+    // running in parallel), so the onlyMine gate below cannot be blocked by them.
+    { dedupeKey: `itest:${randomUUID()}`, notBefore: "2000-01-01T00:00:00Z" },
   );
   const { data, error } = await db.rpc("enqueue_job", args as never);
   if (error) throw error;
@@ -66,8 +68,14 @@ function loop(workerId: string, handler: JobHandler, ac: AbortController) {
   return runJobLoop({ runner: "local", workerId, handlers: { list_reels: handler }, supabase: db, log, pollMs: 50, handleSignals: false, signal: ac.signal, beforeClaim: onlyMine });
 }
 
+// Own unowned hotel: since the web isolation migration (20261207000003) MVP claim_job skips web-owned hotels,
+// so `hotels limit 1` could pick a sourcer's hotel and the loops would never claim.
 beforeAll(async () => {
-  const { data, error } = await db.from("hotels").select("id").limit(1).single();
+  const { data, error } = await db
+    .from("hotels")
+    .insert({ portal_id: `ITLOOP${Date.now().toString(36)}`, name: "Job loop itest", status: "listing", owner_id: null })
+    .select("id")
+    .single();
   if (error) throw error;
   hotelId = data.id;
 });
@@ -79,6 +87,7 @@ afterAll(async () => {
     await db.from("jobs").delete().in("id", ids);
   }
   await db.from("runners").delete().like("id", "itest-%");
+  if (hotelId) await db.from("hotels").delete().eq("id", hotelId);
 });
 
 describe("job loop (local supabase)", () => {

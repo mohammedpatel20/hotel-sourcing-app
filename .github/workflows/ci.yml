@@ -1,0 +1,160 @@
+# CI for the browser app branch and main: static checks, unit tests, builds, integration on a throwaway local
+# Supabase inside the runner, webapp e2e (mock bridge + replay LLM), media-web tests in branded Chrome.
+# Nothing here talks to the hosted Supabase project, Instagram or Claude.
+name: ci
+
+on:
+  push:
+    branches: [main, "explore/**"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      media_runner:
+        description: Runner for the media-web (WebCodecs H.264) tests
+        type: choice
+        options: [ubuntu-24.04, macos-15]
+        default: ubuntu-24.04
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "24"
+  LOG_PRETTY: "0"
+  LOG_LEVEL: info
+
+jobs:
+  checks:
+    name: typecheck, lint, unit, builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4 # version from package.json "packageManager"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - name: Install ffmpeg (MVP worker media unit tests)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - name: Build webapp (local config, smoke only)
+        run: pnpm --filter @hsa/webapp build
+        env:
+          VITE_SUPABASE_URL: http://127.0.0.1:55321
+          VITE_SUPABASE_ANON_KEY: ci-placeholder
+          VITE_BRIDGE: extension
+          VITE_LLM_MODE: live
+      - name: Build extension (dev build, localhost origins only)
+        run: pnpm --filter @hsa/extension build --dev
+
+  integration:
+    name: integration (local Supabase) + webapp e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      WEB_PORT: "3190" # MVP Next.js API server used by tests/integration/api-*.test.ts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.75.0
+      - run: pnpm install --frozen-lockfile
+      - name: Start local Supabase (runner-only; applies migrations + seed.sql)
+        # Only the services the tests need. Ports come from supabase/config.toml (553xx).
+        run: supabase start -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,supavisor,postgres-meta
+      - name: Export local keys
+        run: |
+          status="$(supabase status -o env)"
+          get() { printf '%s\n' "$status" | sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" | head -1; }
+          api="$(get API_URL)"; anon="$(get ANON_KEY)"; svc="$(get SERVICE_ROLE_KEY)"
+          test -n "$anon" && test -n "$svc"
+          {
+            echo "SUPABASE_URL=$api"; echo "NEXT_PUBLIC_SUPABASE_URL=$api"
+            echo "SUPABASE_ANON_KEY=$anon"; echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$anon"
+            echo "SUPABASE_SERVICE_ROLE_KEY=$svc"
+            echo "VITE_SUPABASE_URL=$api"; echo "VITE_SUPABASE_ANON_KEY=$anon"
+          } >> "$GITHUB_ENV"
+      - name: Seed web users (sourcer1/sourcer2, app_meta, replay key)
+        run: |
+          command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+          pnpm exec tsx scripts/dev/web-seed.ts
+      - name: Start MVP API server for api-* integration tests
+        run: |
+          (cd apps/web && nohup pnpm exec next dev -p "$WEB_PORT" > "$RUNNER_TEMP/web-dev.log" 2>&1 &)
+          for _ in $(seq 1 60); do curl -s -m 3 -o /dev/null "http://localhost:$WEB_PORT/login" && break; sleep 2; done
+          curl -s -m 120 -o /dev/null "http://localhost:$WEB_PORT/api/hotels" || true # warm route compile
+      - name: Integration tests
+        run: pnpm test:integration
+        env:
+          API_BASE: http://localhost:${{ env.WEB_PORT }}
+      - name: Install browsers for webapp e2e (branded Chrome + bundled Chromium for the extension project)
+        if: hashFiles('apps/webapp/playwright.config.ts') != ''
+        run: pnpm --filter @hsa/webapp exec playwright install --with-deps chrome chromium
+      - name: Build extension for the e2e "extension" project (dev build trusts localhost:3200/3201)
+        if: hashFiles('apps/webapp/playwright.config.ts') != ''
+        run: pnpm --filter @hsa/extension build --dev
+      - name: Webapp e2e (project chrome = mock bridge + replay LLM; project extension = real unpacked extension)
+        if: hashFiles('apps/webapp/playwright.config.ts') != ''
+        # Dev servers get VITE_SUPABASE_URL/ANON_KEY from the job env; the config sets VITE_BRIDGE/LLM per project.
+        # xvfb: extension loading may need a headed Chromium.
+        run: xvfb-run -a pnpm --filter @hsa/webapp e2e
+      - name: Upload logs and Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-logs
+          path: |
+            ${{ runner.temp }}/web-dev.log
+            apps/webapp/playwright-report/
+            apps/webapp/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  media:
+    # @hsa/media-web Playwright tests need branded Google Chrome (Playwright's Chromium has no H.264) and ffmpeg
+    # for fixtures. Default runner: ubuntu-24.04 + `playwright install chrome` (software H.264 encode).
+    # If H.264 encode turns out unsupported there, re-run via workflow_dispatch with media_runner=macos-15
+    # (Chrome preinstalled; macOS minutes cost 10x on private repos).
+    name: media-web (branded Chrome)
+    runs-on: ${{ inputs.media_runner || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install ffmpeg + Google Chrome (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pnpm --filter @hsa/web exec playwright install --with-deps chrome
+      - name: Install ffmpeg (macOS; Chrome is preinstalled on the image)
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
+      - run: pnpm --filter @hsa/media-web test
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: media-web-report
+          path: |
+            packages/media-web/playwright-report/
+            packages/media-web/test-results/
+          if-no-files-found: ignore
+          retention-days: 7

@@ -679,6 +679,78 @@ export type Database = {
       }
     }
     Functions: {
+      _enqueue_job_core: {
+        Args: {
+          p_dedupe_key?: string
+          p_max_attempts?: number
+          p_not_before?: string
+          p_payload: Json
+          p_runner: string
+          p_type: string
+        }
+        Returns: {
+          attempts: number
+          created_at: string
+          dedupe_key: string | null
+          error: string | null
+          finished_at: string | null
+          heartbeat_at: string | null
+          hotel_id: string | null
+          id: string
+          locked_by: string | null
+          max_attempts: number
+          not_before: string
+          payload: Json
+          runner: string
+          started_at: string | null
+          status: string
+          type: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "jobs"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      _replace_clip_reel_core: {
+        Args: { p_clip_id: string; p_reason: string }
+        Returns: string
+      }
+      _require_admin_caller: { Args: never; Returns: undefined }
+      _retry_job_core: {
+        Args: { p_id: string }
+        Returns: {
+          attempts: number
+          created_at: string
+          dedupe_key: string | null
+          error: string | null
+          finished_at: string | null
+          heartbeat_at: string | null
+          hotel_id: string | null
+          id: string
+          locked_by: string | null
+          max_attempts: number
+          not_before: string
+          payload: Json
+          runner: string
+          started_at: string | null
+          status: string
+          type: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "jobs"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      _web_replace_clip_reel_core: {
+        Args: { p_clip_id: string; p_reason: string }
+        Returns: string
+      }
       apply_qc_action: {
         Args: {
           p_action: string
@@ -816,6 +888,7 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      has_pipeline_role: { Args: never; Returns: boolean }
       is_admin: { Args: never; Returns: boolean }
       is_team_member: { Args: never; Returns: boolean }
       job_runner_for: { Args: { p_type: string }; Returns: string }
@@ -846,7 +919,6 @@ export type Database = {
         Returns: string
       }
       requeue_stale_jobs: { Args: { p_timeout?: string }; Returns: number }
-      require_admin_or_trusted: { Args: never; Returns: undefined }
       retry_job: {
         Args: { p_id: string }
         Returns: {
@@ -1067,7 +1139,6 @@ export type Database = {
         Args: { p_id: string; p_worker: string }
         Returns: boolean
       }
-      web_trust: { Args: never; Returns: undefined }
       web_worker_heartbeat: {
         Args: {
           p_app_version?: string

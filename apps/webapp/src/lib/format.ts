@@ -26,3 +26,15 @@ export function compareVersions(a: string, b: string): number {
   }
   return 0;
 }
+
+const B64 = /^[A-Za-z0-9+/]+={0,2}$/;
+/**
+ * Poster <img> src: always "data:image/jpeg;base64," + a strict base64 body (review L9). Accepts the bare base64
+ * or the same data:image/jpeg URL; anything else (other data: types such as SVG, URLs) -> null.
+ */
+export function posterSrc(b64: string | null | undefined): string | null {
+  if (!b64) return null;
+  const prefix = "data:image/jpeg;base64,";
+  const body = b64.startsWith(prefix) ? b64.slice(prefix.length) : b64;
+  return body.length > 0 && body.length % 4 === 0 && B64.test(body) ? prefix + body : null;
+}

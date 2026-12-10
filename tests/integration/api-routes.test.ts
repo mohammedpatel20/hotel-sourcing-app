@@ -48,10 +48,13 @@ describe("hotels / import", () => {
     const again = await api("POST", "/api/hotels/import", { rows: [{ hotel_id: pid, hotel_name: "Imp Hotel" }] });
     expect(again.status).toBe(201);
     expect(again.data.inserted).toBe(0);
-    const list = await api("GET", `/api/hotels?q=${pid}&status=finding`);
+    // The hsa-worker container (MVP worker, fixture IG) may already have run find_account and moved a hotel on to
+    // listing (list_reels queued): accept both instead of racing it (known flake).
+    const list = await api("GET", `/api/hotels?q=${pid}`);
     expect(list.status).toBe(200);
     expect(list.data.hotels).toHaveLength(2);
-    expect(list.data.hotels[0].counts.activeJobs).toBe(1);
+    for (const h of list.data.hotels) expect(["finding", "listing"]).toContain(h.status);
+    expect(list.data.hotels[0].counts.activeJobs).toBeGreaterThanOrEqual(1);
   });
   it("400 on bad body", async () => {
     const r = await api("POST", "/api/hotels/import", { nope: 1 });

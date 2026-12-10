@@ -5,7 +5,9 @@ import {
   contactSheet, cut, grabFrames, inspectSheet, localChecks, probe, setMediabunnyWorkerUrl, sha256, specCheck, supportsH264Encode,
   type MediaApi,
 } from "@hsa/media-web";
+import { isIgCdnUrl } from "../config";
 import { BridgeFailure, fail, toBridgeError } from "../errors";
+import { staleExportFiles } from "../lib/export-clean";
 import { countFiles, folderStatus, getDir, getFile, requireRoot, writeFile } from "../lib/folder";
 import { OFFSCREEN_TARGET, type DownloadResult, type InternalResponse, type OffscreenMessage, type OffscreenOps } from "../lib/internal";
 import { createLogger, since } from "../log";
@@ -84,6 +86,7 @@ async function rawStatus({ hotelId, code }: OffscreenOps["rawStatus"]["req"]): P
 async function downloadRaw(p: OffscreenOps["downloadRaw"]["req"]): Promise<DownloadResult> {
   const root = await requireRoot();
   const t0 = performance.now();
+  if (!isIgCdnUrl(p.url)) throw fail("BAD_REQUEST", "video URL is not an https Instagram CDN URL");
   const r = await fetchWithTimeout(p.url, CDN_TIMEOUT_MS);
   if (r.status === 429) throw fail("IG_RATE_LIMITED", "instagram CDN 429");
   if (r.status === 403 || r.status === 410) throw fail("IG_NOT_FOUND", `video URL rejected by CDN (${r.status}); URL expired?`, { retryable: true, retryAfterS: 60 });
@@ -100,6 +103,7 @@ async function coverSheet(req: Extract<BridgeRequest, { kind: "ig.coverSheet" }>
   const t0 = performance.now();
   await Promise.all(req.reels.map(async (r, i) => {
     try {
+      if (!isIgCdnUrl(r.coverUrl)) throw new Error("cover URL is not an https Instagram CDN URL");
       const res = await fetchWithTimeout(r.coverUrl, 20_000);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       tiles[i] = { image: await createImageBitmap(await res.blob()), label: String(i + 1), code: r.code };
@@ -162,6 +166,15 @@ async function exportHotel(req: Extract<BridgeRequest, { kind: "hotel.export" }>
   const root = await requireRoot();
   const dirParts = paths.exportDir(req.folderName);
   const written: string[] = [];
+  // Re-export: drop .mp4 files of an earlier export that are not in this one (only inside this export folder).
+  const dir = await getDir(root, dirParts, false);
+  if (dir) {
+    const entries: { name: string; kind: "file" | "directory" }[] = [];
+    for await (const h of dir.values()) entries.push({ name: h.name, kind: h.kind });
+    const stale = staleExportFiles(entries, req.files.map((f) => f.to));
+    for (const name of stale) await dir.removeEntry(name);
+    if (stale.length) log.info({ hotelId: req.hotelId, removed: stale }, "stale export files removed");
+  }
   for (const { from, to } of req.files) {
     const fh = await getFile(root, ["clips", req.hotelId, from], false);
     if (!fh) throw fail("NOT_DOWNLOADED", `clip ${from} not found in folder`);

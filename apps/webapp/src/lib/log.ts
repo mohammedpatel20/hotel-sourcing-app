@@ -4,6 +4,8 @@ type Level = "debug" | "info" | "warn" | "error";
 const ORDER: Record<Level, number> = { debug: 10, info: 20, warn: 30, error: 40 };
 const MIN: Level = (import.meta.env.VITE_LOG_LEVEL as Level | undefined) ?? (import.meta.env.DEV ? "debug" : "info");
 const SECRET = /(cookie|authorization|apikey|api_key|password|secret|access_token|refresh_token|^key$|Key$)/i;
+/** Anthropic keys, bearer tokens and JWT-looking strings (Supabase sessions) are masked inside any string value. */
+const TOKEN_IN_TEXT = /sk-ant-[A-Za-z0-9_-]+|Bearer\s+[^\s"',;]+|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]*)?/g;
 
 export type Bindings = Record<string, unknown>;
 export interface Logger {
@@ -19,8 +21,10 @@ let sink: ((entry: Bindings) => void) | null = null;
 export function setLogSink(fn: ((entry: Bindings) => void) | null) { sink = fn; }
 
 export function redact(v: unknown, depth = 0): unknown {
-  if (depth > 5 || v === null || typeof v !== "object") return v;
-  if (v instanceof Error) return { name: v.name, message: v.message, stack: v.stack };
+  if (typeof v === "string") return v.replace(TOKEN_IN_TEXT, "[redacted]");
+  if (v === null || typeof v !== "object") return v;
+  if (depth > 5) return "[depth limit]";
+  if (v instanceof Error) return { name: v.name, message: redact(v.message), stack: redact(v.stack) };
   if (Array.isArray(v)) return v.map((x) => redact(x, depth + 1));
   const out: Bindings = {};
   for (const [k, val] of Object.entries(v as Bindings)) {

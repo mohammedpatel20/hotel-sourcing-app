@@ -1,6 +1,9 @@
 // Build the MV3 extension into dist/ (load unpacked). Usage: node build.mjs [--dev]
 // Env: EXT_PAGES_ORIGIN=https://<owner>.github.io  (exact web app origin; added to externally_connectable + allow-list)
 //      EXT_EXTRA_ORIGINS=https://a,https://b         (more exact origins, e.g. a custom domain)
+//      EXT_DEV_ORIGINS=1                             (same as --dev for origins: also trust http://localhost:3200/3201)
+// Release builds (no --dev, no EXT_DEV_ORIGINS) trust ONLY EXT_PAGES_ORIGIN + EXT_EXTRA_ORIGINS (review M2): any
+// localhost page could otherwise drive the bridge. A build with no origin at all is refused.
 import { build } from "esbuild";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -13,10 +16,12 @@ const dev = process.argv.includes("--dev");
 const pkg = JSON.parse(readFileSync(join(here, "package.json"), "utf8"));
 const key = readFileSync(join(here, "manifest.key.pub"), "utf8").trim();
 
-const originOk = (o) => /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(o) || /^http:\/\/localhost:\d+$/.test(o);
+const devOrigins = dev || process.env.EXT_DEV_ORIGINS === "1";
+const originOk = (o) => /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(o) || (devOrigins && /^http:\/\/localhost:\d+$/.test(o));
 const extra = [process.env.EXT_PAGES_ORIGIN, ...(process.env.EXT_EXTRA_ORIGINS ?? "").split(",")].map((s) => (s ?? "").trim().replace(/\/$/, "")).filter(Boolean);
 for (const o of extra) if (!originOk(o)) throw new Error(`invalid origin: ${o}`);
-const allowedOrigins = ["http://localhost:3200", "http://localhost:3201", ...extra];
+const allowedOrigins = [...new Set([...(devOrigins ? ["http://localhost:3200", "http://localhost:3201"] : []), ...extra])];
+if (!allowedOrigins.length) console.warn("WARNING: no allowed origins (no web app can connect). Set EXT_PAGES_ORIGIN for a release build, or pass --dev / EXT_DEV_ORIGINS=1 for localhost.");
 
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist, { recursive: true });
@@ -66,8 +71,8 @@ const manifest = {
   permissions: ["offscreen", "scripting", "storage"],
   host_permissions: ["https://www.instagram.com/*", "https://*.cdninstagram.com/*", "https://*.fbcdn.net/*"],
   optional_host_permissions: ["https://*/*"],
-  externally_connectable: { matches: allowedOrigins.map((o) => `${o}/*`) },
+  ...(allowedOrigins.length ? { externally_connectable: { matches: allowedOrigins.map((o) => `${o}/*`) } } : {}),
   content_security_policy: { extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" },
 };
 writeFileSync(join(dist, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
-console.log(`built ${dist} (v${pkg.version}, origins: ${allowedOrigins.join(" ")})`);
+console.log(`built ${dist} (v${pkg.version}, origins: ${allowedOrigins.join(" ") || "none"})`);
