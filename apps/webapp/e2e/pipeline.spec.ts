@@ -1,7 +1,8 @@
 // Full chain against local Supabase with the mock extension + replay/synthetic LLM (QA W4.3):
 // sourcer1 imports 2 hotels -> Start processing -> clips reach QC -> approve / needs editing (revise v2) /
 // reject (replacement reel) -> export -> hotel exported + mock bridge got hotel.export with the right names/CSV.
-// Then: sourcer2 sees sourcer1's hotel read-only (poster note), admin reassigns a hotel on the Team screen.
+// Then: sourcer2 sees sourcer1's hotel read-only (poster note), admin reassigns a hotel on the Team screen, and the new
+// owner's pipeline (its own mock bridge = another computer's folder) re-creates the clip files, plays one and exports.
 // The pipeline and the mock bridge live in the sourcer1 tab, so that tab only navigates in-app (hash changes):
 // a reload would drop the mock's in-memory "downloaded" reels.
 import { expect, test, type Page } from "@playwright/test";
@@ -267,8 +268,78 @@ test.describe.serial("web app pipeline e2e", () => {
       expect(h.owner_id).toBe(s2);
       const { data: reels } = await service().from("reels").select("raw_local").eq("hotel_id", hotelB);
       expect((reels as { raw_local: boolean }[]).every((r) => !r.raw_local)).toBe(true);
+      // the files are on sourcer1's disk: no clip of the hotel has a file on the new owner's computer yet
+      expect((await clipsOf(hotelB)).every((c) => c.local_name === null)).toBe(true);
       const { data: ev } = await service().from("events").select("kind").eq("hotel_id", hotelB).eq("kind", "hotel_assigned");
       expect(ev!.length).toBe(1);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  test("new owner: clips are re-created on this computer (same cuts), play, approve and export", async ({ browser }) => {
+    test.setTimeout(180_000);
+    const ctx = await browser.newContext();
+    const p2 = await ctx.newPage();
+    p2.on("pageerror", (e) => console.error("[pageerror s2]", e.message));
+    try {
+      const rowsBefore = await clipsOf(hotelB);
+      const live = current(rowsBefore).filter((c) => c.qc_status === "pending" || c.qc_status === "approved");
+      expect(live.length).toBeGreaterThanOrEqual(5);
+      await login(p2, "sourcer2");
+      await hashNav(p2, `#/hotels/${hotelB}`);
+      await expect(p2.getByTestId("hotel-name")).toHaveText(B.name);
+      await expect(p2.getByTestId("not-owner")).toHaveCount(0);
+      const target = live.find((c) => c.qc_status === "pending")!;
+      await card(p2, target.id).click();
+      // poster + "preparing" until the pipeline made the file here; QC is disabled meanwhile
+      await expect(card(p2, target.id).getByTestId("clip-preparing")).toBeAttached();
+      await expect(card(p2, target.id)).toContainText("Preparing on this computer");
+      await expect(card(p2, target.id).getByTestId("qc-approve")).toBeDisabled();
+
+      await p2.getByTestId("pipeline-toggle").click();
+      await expect(p2.getByTestId("status-bar")).toHaveAttribute("data-running", "true");
+      const liveIds = new Set(live.map((c) => c.id));
+      await expect
+        .poll(async () => (await clipsOf(hotelB)).filter((c) => liveIds.has(c.id) && !c.local_name).length, { timeout: 120_000, intervals: [1000], message: "clip files re-created" })
+        .toBe(0);
+      const rowsAfter = await clipsOf(hotelB);
+      expect(rowsAfter).toHaveLength(rowsBefore.length); // same rows: no new versions, no LLM re-inspection
+      for (const c of live) {
+        const now = rowsAfter.find((r) => r.id === c.id)!;
+        expect(now.version).toBe(c.version);
+        expect(now.qc_status).toBe(c.qc_status);
+        expect(now.local_name).toBe(`${c.id}_v${c.version}.mp4`);
+      }
+      const cuts = await mockCalls(p2, "clip.cut");
+      expect(new Set(cuts.filter((c) => liveIds.has(c.clipId as string)).map((c) => c.clipId))).toEqual(liveIds);
+      expect((await mockCalls(p2, "reel.download")).length).toBeGreaterThan(0);
+
+      // the new owner plays the clip from this computer's folder and can QC it now
+      await card(p2, target.id).click();
+      await expect(card(p2, target.id).getByTestId("clip-video")).toBeVisible();
+      const toApprove = live.filter((c) => c.qc_status === "pending").slice(0, 2).map((c) => c.id);
+      for (const id of toApprove) {
+        await card(p2, id).getByTestId("qc-approve").click();
+        await expect(card(p2, id)).toHaveAttribute("data-status", "approved");
+      }
+
+      p2.once("dialog", (d) => void d.accept());
+      await p2.getByTestId("export-hotel").click();
+      await expect
+        .poll(async () => (await hotelsByPrefix()).find((h) => h.id === hotelB)?.status, { timeout: 90_000, intervals: [1000] })
+        .toBe("exported");
+      const exp = (await mockCalls(p2, "hotel.export")) as unknown as { hotelId: string; files: { from: string }[] }[];
+      expect(exp).toHaveLength(1);
+      expect(exp[0]!.hotelId).toBe(hotelB);
+      const approved = current(await clipsOf(hotelB)).filter((c) => c.qc_status === "approved");
+      expect(approved.map((c) => c.id).sort()).toEqual([...toApprove].sort());
+      expect(exp[0]!.files.map((f) => f.from).sort()).toEqual(approved.map((c) => c.local_name!).sort());
+      const jobs = (await jobsOf([hotelB])).filter((j) => j.type === "export_hotel");
+      expect(jobs.map((j) => j.status)).toEqual(["done"]);
+
+      await p2.getByTestId("pipeline-toggle").click();
+      await expect(p2.getByTestId("status-bar")).toHaveAttribute("data-running", "false");
     } finally {
       await ctx.close();
     }

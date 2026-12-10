@@ -4,7 +4,7 @@ import { check, clipIdFor, findClip, getHotel, getReel, insertCutClip, replaceCl
 import { FatalError, RetryableError } from "../errors";
 import type { JobHandler } from "../types";
 import { llmCtx } from "./common";
-import { cutClip, frameTimes, inspectReel, requeueDownload } from "./clip_common";
+import { cutClip, frameTimes, inspectReel } from "./clip_common";
 
 /**
  * Mo's remark + previous cuts + frames -> Reviser. replace:true -> web_replace_clip_reel (like a QC reject);
@@ -29,8 +29,9 @@ export const handleReviseClip: JobHandler<"revise_clip"> = async (job, ctx) => {
 
   const insp = await inspectReel(ctx, hotelId, reel);
   if (!insp) {
-    await requeueDownload(ctx, hotelId, reel, clip.category, clip.slot, clip.version);
-    throw new RetryableError("raw reel not local; download requeued, revise retries later", { delayS: 120 });
+    // raw not on this computer (e.g. hotel reassigned) and the reel is gone on Instagram: next reel for the slot
+    await replaceClipReel(ctx, clip.id, "download_not_found");
+    return;
   }
   const { output } = await runReviser(
     {
@@ -51,10 +52,7 @@ export const handleReviseClip: JobHandler<"revise_clip"> = async (job, ctx) => {
   const newId = await clipIdFor(hotelId, clip.category, clip.slot, nextVersion);
   const res = await cutClip(ctx, hotelId, reel.ig_code, newId, nextVersion, output.cuts);
   if (!res.ok) {
-    if (res.reason === "not_downloaded") {
-      await requeueDownload(ctx, hotelId, reel, clip.category, clip.slot, clip.version);
-      throw new RetryableError("raw reel not local; download requeued, revise retries later", { delayS: 120 });
-    }
+    if (res.reason === "not_downloaded") throw new RetryableError("raw reel vanished between inspect and cut");
     ctx.log.info({ detail: res.detail }, "revised clip fails spec; replacing reel");
     await replaceClipReel(ctx, clip.id, "revise_spec_failed");
     return;

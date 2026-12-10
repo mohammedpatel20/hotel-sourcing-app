@@ -7,7 +7,7 @@ Rules: use your own Instagram account (accepted), one real hotel only, stop at t
 ## 0. Prepare (10 min)
 - [ ] Chrome 116+ (Mac first, Windows later). `chrome://version` -> note the version.
 - [ ] Web app URL ready (local `http://localhost:3200` with `VITE_BRIDGE=extension`, or the GitHub Pages URL once OPS deployed it).
-- [ ] If testing the Pages URL: the extension must be built with `EXT_PAGES_ORIGIN=https://<owner>.github.io` (otherwise Settings shows "missing").
+- [ ] Extension build matches the URL: local needs a dev build (`pnpm --filter @hsa/extension build --dev`; release builds do not trust localhost); the Pages URL needs the release zip built with `EXT_PAGES_ORIGIN=https://<owner>.github.io`. Wrong build = Settings shows the extension as missing.
 - [ ] Your account exists and is **active** (admin activates new users in Team). Sign in -> you land on Hotels.
 - [ ] Admin has stored the real Anthropic key in `app_secrets` (`anthropic_api_key`) if you want live AI; with the placeholder `replay-mode` the AI steps are synthetic (still useful for a dry run).
 
@@ -54,6 +54,16 @@ Rules: use your own Instagram account (accepted), one real hotel only, stop at t
 - [ ] One hotel end to end; check file names in Explorer (no odd characters), `submission.csv` opens in Excel with correct columns and accents.
 - [ ] H.264 encoding **yes** in Settings (if **no**: note GPU/driver; clip cutting cannot work on that machine).
 - [ ] Encode speed: note roughly how long a hotel's 10 clips took.
+
+## 7. Pilot scale (plan W6.1 / W6.2, on the deployed Pages URL)
+Do this after 1–6 pass once. Two people (or you on two machines with two logins), each with their own Instagram account, folder and login.
+- [ ] Mac user A and Windows user B each import **their own** hotels (A: 2 hotels, B: 1 hotel = 3 total, different portal IDs) and press **Start processing** at the same time.
+- [ ] Hotels page "Mine": each sees only their own hotels under Mine; "All" shows all 3 with the right owner.
+- [ ] Neither user's folder gets the other's files (`raw/`, `clips/` contain only own hotel IDs). Jobs page "my hotels" lists only own jobs.
+- [ ] B opens one of A's hotels: posters only, "QC on owner's computer", QC buttons disabled.
+- [ ] Both finish QC and export. All 3 export folders complete; every clip passes the spec (720x1280, silent, < 30 s, < 10 MB).
+- [ ] Admin: Team page reassign is **not** needed for this test (do not reassign while jobs run).
+- [ ] Costs: run `scripts/ops/cost-report.ts` (RUNBOOK_WEB.md "LLM cost"). Every exported hotel < USD 0.50 ("No hotel over $0.5000"); note the average per exported hotel.
 
 ## Report back
 For each red item: step number, screenshot, time, hotel ID. Logs: `chrome://extensions` -> extension -> "service worker" -> Inspect -> Console (copy the last lines), and the web app tab's DevTools Console.

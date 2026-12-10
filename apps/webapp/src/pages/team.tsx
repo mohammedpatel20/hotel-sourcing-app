@@ -1,12 +1,26 @@
 import { useMemo, useState } from "react";
 import { Navigate } from "react-router";
 import { useAuth } from "../lib/auth";
+import { SUPABASE_URL } from "../lib/supabase";
 import { assignHotel, hotelsBrief, listProfiles, ROLES, updateProfile, userCosts } from "../lib/data";
 import { usd } from "../lib/format";
 import { useResource } from "../lib/use-resource";
 import type { Role } from "../lib/types";
 import { useToast } from "../components/toast";
 import { Badge, Button, ErrorText, Input, Select } from "../components/ui";
+
+/** Supabase dashboard page where admins invite users (hosted: supabase.com; local: Studio on :55323). */
+function inviteUrl(): string | null {
+  try {
+    const u = new URL(SUPABASE_URL);
+    const ref = /^([a-z0-9]+)\.supabase\.co$/.exec(u.hostname)?.[1];
+    if (ref) return `https://supabase.com/dashboard/project/${ref}/auth/users`;
+    if (u.hostname === "127.0.0.1" || u.hostname === "localhost") return `http://${u.hostname}:55323/project/default/auth/users`;
+  } catch {
+    /* not configured */
+  }
+  return null;
+}
 
 export function TeamPage() {
   const { profile, session } = useAuth();
@@ -49,12 +63,29 @@ export function TeamPage() {
   const term = hq.trim().toLowerCase();
   const hotelRows = (hotels.data ?? []).filter((h) => !term || h.name.toLowerCase().includes(term) || h.portal_id.toLowerCase().includes(term)).slice(0, 200);
   const activeProfiles = (profiles.data ?? []).filter((p) => p.active);
+  // Inactive first (new invitees waiting for activation), then by join date.
+  const sortedProfiles = [...(profiles.data ?? [])].sort((a, b) => Number(a.active) - Number(b.active) || a.created_at.localeCompare(b.created_at));
+  const inactiveCount = sortedProfiles.filter((p) => !p.active).length;
+  const dashboard = inviteUrl();
 
   return (
     <div className="space-y-4">
       <section className="space-y-2">
         <h1 className="text-sm font-semibold">Team</h1>
-        <p className="text-[11px] text-slate-500">New users: invite them in Supabase Auth, then set their role here.</p>
+        <div className="space-y-1 rounded-lg border border-blue-200 bg-blue-50 p-2.5 text-[11px] text-slate-700" data-testid="team-invite-help">
+          <p className="font-medium">Add a team member</p>
+          <ol className="list-decimal space-y-0.5 pl-4">
+            <li>
+              Supabase dashboard {"->"} Authentication {"->"} Users {"->"} <b>Add user {"->"} Send invitation</b>
+              {dashboard && <> (<a href={dashboard} target="_blank" rel="noreferrer noopener" className="text-blue-600 underline" data-testid="team-invite-link">open</a>)</>}.
+            </li>
+            <li>They open the email link and choose a password (or use "Forgot password?" on the sign-in page).</li>
+            <li>They appear below as <b>inactive</b>: set the role and tick <b>Active</b>. Until then they cannot use the app.</li>
+          </ol>
+        </div>
+        {inactiveCount > 0 && (
+          <p className="text-[11px] font-medium text-amber-700" data-testid="team-pending-count">{inactiveCount} user{inactiveCount === 1 ? "" : "s"} waiting for activation (or deactivated).</p>
+        )}
         {profiles.error && <ErrorText>{profiles.error.message}</ErrorText>}
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
           <table className="w-full min-w-[640px] text-left text-xs">
@@ -62,9 +93,12 @@ export function TeamPage() {
               <tr><th className="px-2.5 py-1.5">Name</th><th className="px-2.5 py-1.5">Role</th><th className="px-2.5 py-1.5">Active</th><th className="px-2.5 py-1.5 text-right">Hotels</th><th className="px-2.5 py-1.5 text-right">LLM cost</th></tr>
             </thead>
             <tbody>
-              {(profiles.data ?? []).map((p) => (
-                <tr key={p.user_id} data-testid="profile-row" className="border-b border-slate-100 last:border-0">
-                  <td className="px-2.5 py-1.5">{p.display_name ?? p.user_id.slice(0, 8)} {p.user_id === session?.user.id && <Badge tone="blue">me</Badge>}</td>
+              {sortedProfiles.map((p) => (
+                <tr key={p.user_id} data-testid="profile-row" data-active={p.active} className={`border-b border-slate-100 last:border-0${p.active ? "" : " bg-amber-50"}`}>
+                  <td className="px-2.5 py-1.5">
+                    {p.display_name ?? p.user_id.slice(0, 8)} {p.user_id === session?.user.id && <Badge tone="blue">me</Badge>}
+                    {!p.active && <Badge tone="amber" data-testid="profile-inactive">inactive</Badge>}
+                  </td>
                   <td className="px-2.5 py-1.5">
                     <Select aria-label="Role" data-testid="profile-role" className="w-28" value={p.role} disabled={busy !== null || p.user_id === session?.user.id}
                       onChange={(e) => void run(p.user_id, () => updateProfile(p.user_id, { role: e.target.value as Role }), "Role updated")}>

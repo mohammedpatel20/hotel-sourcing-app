@@ -24,9 +24,6 @@ export class ClipReadError extends Error {
   }
 }
 
-/** The clip file is not on this computer (e.g. hotel reassigned: files stay on the previous owner's disk). */
-export const isMissingFileCode = (code: string | null) => code === "NOT_DOWNLOADED" || code === "BAD_REQUEST";
-
 async function readClip(hotelId: string, localName: string, clipId?: string): Promise<string> {
   const bridge = await getBridge();
   const started = performance.now();

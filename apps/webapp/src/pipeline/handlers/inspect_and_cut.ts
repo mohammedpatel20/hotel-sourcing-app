@@ -1,11 +1,12 @@
 import { runInspector } from "../agents/inspector";
 import { advanceStatus, clipIdFor, ensureReplaced, findClip, getHotel, getReel, insertCutClip, rejectAndReplace, type ClipTarget } from "../db";
+import { RetryableError } from "../errors";
 import type { JobHandler } from "../types";
 import { llmCtx } from "./common";
-import { cutClip, frameTimes, inspectReel, requeueDownload } from "./clip_common";
+import { cutClip, frameTimes, inspectReel } from "./clip_common";
 
 /**
- * reel.inspect (local checks + frame sheet) -> hard rejects (rules.ts codes) from local checks: rejected clip + replace (no LLM);
+ * reel.inspect (local checks + frame sheet; raw missing on this computer -> downloaded inline, gone on IG -> replace) -> hard rejects (rules.ts codes) from local checks: rejected clip + replace (no LLM);
  * else Inspector -> keep: clip.cut -> clips row (pending, local_name/size/sha/poster); not usable: rejected + replace.
  * Payload category decides slot and naming; Inspector category is advisory.
  */
@@ -23,7 +24,7 @@ export const handleInspectAndCut: JobHandler<"inspect_and_cut"> = async (job, ct
   const target: ClipTarget = { hotel, reel, category, slot, version };
 
   const insp = await inspectReel(ctx, hotelId, reel);
-  if (!insp) return requeueDownload(ctx, hotelId, reel, category, slot, version);
+  if (!insp) return rejectAndReplace(ctx, target, [], "download_not_found");
   const { checks, sheet } = insp;
   ctx.log.info({ durationS: checks.durationS, width: checks.width, height: checks.height, hardRejects: checks.hardRejects, sceneCuts: checks.sceneCutsS.length }, "local checks");
   if (checks.hardRejects.length) {
@@ -48,7 +49,7 @@ export const handleInspectAndCut: JobHandler<"inspect_and_cut"> = async (job, ct
   const clipId = await clipIdFor(hotelId, category, slot, version);
   const res = await cutClip(ctx, hotelId, reel.ig_code, clipId, version, output.cuts);
   if (!res.ok) {
-    if (res.reason === "not_downloaded") return requeueDownload(ctx, hotelId, reel, category, slot, version);
+    if (res.reason === "not_downloaded") throw new RetryableError("raw reel vanished between inspect and cut");
     // spec.pass=false (e.g. source below 720x1280) or SPEC_FAILED (over size after the bitrate ladder): unusable reel
     ctx.log.info({ detail: res.detail }, "encoded clip fails spec; next reel for the slot");
     await rejectAndReplace(ctx, target, ["low_quality"], `spec_failed: ${res.detail}`.slice(0, 200));

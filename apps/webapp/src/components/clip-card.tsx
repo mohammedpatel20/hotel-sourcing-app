@@ -1,15 +1,18 @@
 // QC clip card (ported from MVP components/clip-card.tsx). Owner: plays the local clip via the extension (clip.read).
 // Non-owner: poster image (clips.poster_b64) + "QC on owner's computer".
-import { useEffect, useRef, useState, type ReactNode } from "react";
+// Owner without the file on this computer (local_name null, e.g. hotel reassigned): poster + "Preparing on this
+// computer" until the pipeline re-creates it (pipeline/materialize.ts). A file that turns out missing (clip.read
+// NOT_DOWNLOADED) clears local_name so the pipeline picks it up the same way.
+import { useEffect, useRef, type ReactNode } from "react";
 import type { QcAction } from "@hsa/shared/schemas";
 import { HARD_REJECTS } from "@hsa/shared/rules";
 import { ACTION_KEY, ACTION_LABEL, type Draft } from "../lib/qc";
-import { isMissingFileCode, useClipUrl } from "../lib/clip-url";
-import { recutClip } from "../lib/data";
+import { useClipUrl } from "../lib/clip-url";
+import { createLogger } from "../lib/log";
+import { supabase } from "../lib/supabase";
 import { posterSrc } from "../lib/format";
 import type { QcClip } from "../lib/types";
 import { QcBadge } from "./badges";
-import { useToast } from "./toast";
 import { Badge, Button, cn, Select, Textarea } from "./ui";
 
 export interface ClipCardProps {
@@ -25,6 +28,16 @@ export interface ClipCardProps {
   onFocus?: () => void;
   onPatch: (p: Partial<Draft>) => void;
   onAction: (a: QcAction) => void;
+}
+
+const log = createLogger("clip-card");
+const PREPARING = "Preparing on this computer (keep processing on)";
+
+/** Owner's clip file is gone from this computer: clear local_name so the pipeline re-creates it (owner RLS). */
+async function markNotLocal(clip: QcClip): Promise<void> {
+  const { error } = await supabase.from("clips").update({ local_name: null }).eq("id", clip.id).eq("local_name", clip.local_name!);
+  if (error) log.warn({ clipId: clip.id, hotelId: clip.hotel_id, err: error }, "could not mark clip file missing");
+  else log.info({ clipId: clip.id, hotelId: clip.hotel_id }, "clip file not on this computer; pipeline will re-create it");
 }
 
 const actionVariant = { approve: "approve", needs_editing: "edit", reject: "reject" } as const;
@@ -52,22 +65,15 @@ export function ClipCard({ clip, draft, igUrl, local, canQc, focused, large, onF
   const ref = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const reviewed = clip.qc_status !== "pending";
-  const disabled = reviewed || !canQc;
+  // owner without the file: the server refuses QC until the pipeline re-created it here
+  const preparing = local && !clip.local_name && (clip.qc_status === "pending" || clip.qc_status === "approved");
+  const disabled = reviewed || !canQc || preparing;
   const needRemark = draft.pending !== null && draft.remark.trim() === "";
   const { url, error, errorCode, loading } = useClipUrl(clip.hotel_id, clip.local_name, local && Boolean(focused), clip.id);
-  const toast = useToast();
-  const [recut, setRecut] = useState<"idle" | "busy" | "queued">("idle");
-  const onRecut = async () => {
-    setRecut("busy");
-    try {
-      await recutClip(clip);
-      setRecut("queued");
-      toast.success(`Re-cut queued: ${clip.label} (new version after download)`);
-    } catch (e) {
-      setRecut("idle");
-      toast.error(e instanceof Error ? e.message : "Re-cut failed");
-    }
-  };
+  const missing = local && errorCode === "NOT_DOWNLOADED";
+  useEffect(() => {
+    if (missing) void markNotLocal(clip);
+  }, [missing, clip.id]);
 
   useEffect(() => {
     if (focused && !large) ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -82,27 +88,13 @@ export function ClipCard({ clip, draft, igUrl, local, canQc, focused, large, onF
 
   let media;
   if (!local) media = <Poster b64={clip.poster_b64} note="QC on owner's computer" />;
-  else if (!clip.local_name) media = <div className="flex h-full items-center justify-center text-xs text-slate-400">No file yet</div>;
-  else if (url) media = <video ref={video} src={url} className="h-full w-full object-contain" muted loop playsInline controls preload="metadata" data-testid="clip-video" />;
-  else if (error && isMissingFileCode(errorCode))
+  else if (!clip.local_name || missing)
     media = (
-      <Poster b64={clip.poster_b64} note="File not on this computer — re-cut">
-        {canQc && (
-          <Button
-            size="sm"
-            className="ml-2 h-5 px-1.5 text-[11px]"
-            data-testid="clip-recut"
-            disabled={recut !== "idle"}
-            onClick={(e) => {
-              e.stopPropagation();
-              void onRecut();
-            }}
-          >
-            {recut === "queued" ? "Queued" : recut === "busy" ? "..." : "Re-cut"}
-          </Button>
-        )}
+      <Poster b64={clip.poster_b64} note={preparing || missing ? PREPARING : undefined}>
+        {(preparing || missing) && <span data-testid="clip-preparing" />}
       </Poster>
     );
+  else if (url) media = <video ref={video} src={url} className="h-full w-full object-contain" muted loop playsInline controls preload="metadata" data-testid="clip-video" />;
   else if (error) media = <Poster b64={clip.poster_b64} note={error} />;
   else media = <Poster b64={clip.poster_b64} note={loading ? "Loading clip..." : "Select to play"} />;
 

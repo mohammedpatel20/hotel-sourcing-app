@@ -9,9 +9,10 @@ import { ZodError } from "zod";
 import { JobPayloadByType, JobType } from "@hsa/shared/schemas";
 import type { Bridge } from "../lib/bridge";
 import type { Logger } from "../lib/log";
-import { claimableTypes, readinessState, type PipelineState, type Readiness } from "./breaker";
+import { claimableTypes, igUsable, readinessState, type PipelineState, type Readiness } from "./breaker";
 import { throwIfLeaseLost } from "./bridge-call";
 import { BridgeCallError, FatalError, RetryableError } from "./errors";
+import { materializeNext } from "./materialize";
 import type { Db, IgState, JobCtx, JobHandler, ParsedJob } from "./types";
 
 export const BACKOFF_BASE_S = 30;
@@ -22,6 +23,8 @@ export const TOUCH_MS = 30_000;
 export const REQUEUE_MS = 60_000;
 export const HELLO_MS = 15_000;
 export const STALE_TIMEOUT = "2 minutes";
+/** Idle sweep for clip files missing on this computer (reassigned hotels): at most this often when nothing is found. */
+export const MATERIALIZE_MS = 30_000;
 
 /** Wrap the DB client so no new query starts once the lease is lost (reads and writes; the job is not ours). */
 export function leaseGuardedDb(db: Db, signal: AbortSignal): Db {
@@ -118,6 +121,7 @@ export interface RunnerDeps {
   touchMs?: number;
   requeueMs?: number;
   helloMs?: number;
+  materializeMs?: number;
   onChange?: (s: RunnerSnapshot) => void;
 }
 
@@ -130,6 +134,8 @@ export class PipelineRunner {
   extVersion: string | null = null;
   private serverPausedUntil = 0;
   private lastHello = 0;
+  private nextMaterialize = 0;
+  private readonly materializeSkip = new Set<string>();
   private readonly log: Logger;
 
   constructor(private readonly d: RunnerDeps) {
@@ -213,9 +219,44 @@ export class PipelineRunner {
       this.lastError = null;
       this.changed();
     }
-    if (!data) return false;
+    if (!data) return types.includes("download_reel") ? this.materialize() : false;
     await this.runJob(data as JobRowLite);
     return true;
+  }
+
+  private igReady = () => igUsable({ ...this.readiness, igPausedUntil: Math.max(this.serverPausedUntil, this.ig.pausedUntil) }, Date.now());
+
+  /**
+   * No job to claim (and IG + folder usable): re-create one clip file that is missing on this computer (hotel
+   * reassigned to this user). true = worked on a clip (poll again now). Not a job: idempotent, nothing to lease.
+   */
+  async materialize(): Promise<boolean> {
+    if (Date.now() < this.nextMaterialize) return false;
+    const mlog = this.log.child({ kind: "materialize" });
+    const ctx: JobCtx = {
+      supabase: this.d.supabase,
+      bridge: this.d.bridge,
+      log: mlog,
+      userId: this.d.userId,
+      workerId: this.d.workerId,
+      ig: this.ig,
+      igReady: this.igReady,
+      emit: async () => {},
+    };
+    this.current = { jobId: "", type: "prepare_clip", hotelId: null, startedAt: new Date().toISOString() };
+    try {
+      if (await materializeNext(ctx, this.materializeSkip)) return true;
+      this.nextMaterialize = Date.now() + (this.d.materializeMs ?? MATERIALIZE_MS);
+      return false;
+    } catch (err) {
+      if (err instanceof BridgeCallError && err.code === "NO_FOLDER") this.readiness = { ...this.readiness, folderReady: false };
+      mlog.warn({ err }, "re-creating a clip file failed; retrying later");
+      this.nextMaterialize = Date.now() + (this.d.materializeMs ?? MATERIALIZE_MS);
+      return false;
+    } finally {
+      this.current = null;
+      this.changed();
+    }
   }
 
   async runJob(row: JobRowLite): Promise<void> {
@@ -246,6 +287,7 @@ export class PipelineRunner {
       userId: this.d.userId,
       workerId,
       ig: this.ig,
+      igReady: this.igReady,
       emit: async (kind, data = {}) => {
         const { error } = await supabase.from("events").insert({ entity: "job", entity_id: row.id, hotel_id: row.hotel_id, kind, data });
         if (error) jlog.warn({ err: error, kind }, "emit event failed");

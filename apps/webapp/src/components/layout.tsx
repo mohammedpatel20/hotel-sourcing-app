@@ -1,5 +1,5 @@
 // App shell: nav, extension/version banners, pipeline status bar.
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router";
 import { useAuth } from "../lib/auth";
 import { useExtension } from "../lib/extension";
@@ -134,7 +134,9 @@ export function AppLayout() {
       <Nav />
       <Banners />
       <main className="mx-auto max-w-[1800px] p-3 pb-14">
-        <Outlet />
+        <Suspense fallback={<p className="text-xs text-slate-400">Loading...</p>}>
+          <Outlet />
+        </Suspense>
       </main>
       <StatusBar />
     </>

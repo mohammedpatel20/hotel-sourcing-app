@@ -123,7 +123,7 @@ test("cut: one 10 s segment -> spec pass, < 10 MB, ffprobe agrees", async () => 
   const file = join(dir, "out.mp4");
   const bytes = Buffer.from(r.b64, "base64");
   writeFileSync(file, bytes);
-  const info = JSON.parse(execFileSync("/opt/homebrew/bin/ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", file]).toString());
+  const info = JSON.parse(execFileSync(process.env.FFPROBE ?? "ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", file]).toString());
   expect(info.streams).toHaveLength(1);
   expect(info.streams[0]).toMatchObject({ codec_name: "h264", width: 720, height: 1280, r_frame_rate: "30/1", pix_fmt: "yuv420p" });
   expect(Number(info.format.duration)).toBeCloseTo(10, 1);

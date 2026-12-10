@@ -2,7 +2,7 @@
 # Synthetic fixtures for @hsa/media-web Playwright tests. Idempotent: skips files that exist.
 # Usage: sh test/make-fixtures.sh   (from packages/media-web)
 set -eu
-FFMPEG="${FFMPEG:-/opt/homebrew/bin/ffmpeg}"
+FFMPEG="${FFMPEG:-ffmpeg}"
 [ -x "$FFMPEG" ] || FFMPEG=ffmpeg
 DIR="$(cd "$(dirname "$0")" && pwd)/fixtures"
 mkdir -p "$DIR"

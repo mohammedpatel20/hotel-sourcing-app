@@ -35,6 +35,9 @@ export interface JobCtx {
    * ctx.supabase then refuses new queries and bridge/LLM calls throw LeaseLostError; the loop records nothing.
    */
   signal?: AbortSignal;
+  /** Instagram usable right now (extension + logged in + not paused). Media steps that must re-download a raw reel
+   *  inline check it first (the loop only gates IG job types). Absent = assume usable. */
+  igReady?: () => boolean;
   /** Extra events row (entity 'job', entity_id = job id, hotel_id = job's hotel). */
   emit(kind: string, data?: object): Promise<void>;
 }

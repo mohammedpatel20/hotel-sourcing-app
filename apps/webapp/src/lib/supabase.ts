@@ -6,9 +6,10 @@ const ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY ?? "";
 
 export const supabaseConfigured = Boolean(SUPABASE_URL && ANON_KEY);
 
+// detectSessionInUrl is off: email links are consumed by ./auth-link.ts before the HashRouter mounts.
 /** Untyped on purpose until ARC regenerates packages/shared/src/db-types.ts with the web tables; rows are cast to ./types. */
 export const supabase: SupabaseClient = createClient(SUPABASE_URL || "http://127.0.0.1:55321", ANON_KEY || "missing-anon-key", {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: "hsa-webapp-auth" },
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "hsa-webapp-auth" },
 });
 
 /** Throw on PostgREST error, return data. */

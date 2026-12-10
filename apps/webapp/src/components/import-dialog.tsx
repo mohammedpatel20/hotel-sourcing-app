@@ -11,6 +11,7 @@ import { Button, Dialog, Textarea } from "./ui";
 const log = createLogger("import");
 const PLACEHOLDER = "hotel_id,hotel_name,city,country,ig_hint\nH100,Example Hotel,Lisbon,Portugal,@example";
 const MAX_ROWS = 2000;
+const MAX_BYTES = 1_000_000;
 
 export function parseCsv(csv: string): { rows: ImportRow[]; errors: string[] } {
   const parsed = Papa.parse<Record<string, string>>(csv, { header: true, skipEmptyLines: true, transformHeader: (h) => h.trim().toLowerCase() });
@@ -32,6 +33,16 @@ export function ImportDialog({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ inserted: number; skipped: number; errors: string[] } | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+
+  /** Upload button and drag-and-drop share this: .csv only, max 1 MB (row limit is checked on import). */
+  async function loadFile(f: File | undefined) {
+    if (!f) return;
+    if (!/\.csv$/i.test(f.name) && f.type !== "text/csv") return void toast.error("Drop a .csv file");
+    if (f.size > MAX_BYTES) return void toast.error("CSV too large (max 1 MB)");
+    setCsv(await f.text());
+    setResult(null);
+  }
 
   async function submit(rows: ImportRow[], errors: string[]) {
     if (!rows.length) {
@@ -81,8 +92,28 @@ export function ImportDialog({ onDone }: { onDone: () => void }) {
     <>
       <Button size="sm" data-testid="import-open" onClick={() => setOpen(true)}>Import</Button>
       <Dialog open={open} onClose={close} title="Import hotels" testId="import-dialog"
-        description="Paste CSV or upload a .csv (columns: hotel_id, hotel_name, city, country, ig_hint), or read the Client Portal tab. New hotels are assigned to you and start processing.">
-        <Textarea aria-label="CSV" data-testid="import-csv" rows={8} className="font-mono" placeholder={PLACEHOLDER} value={csv} onChange={(e) => setCsv(e.target.value)} />
+        description="Paste CSV, upload or drop a .csv (columns: hotel_id, hotel_name, city, country, ig_hint), or read the Client Portal tab. New hotels are assigned to you and start processing.">
+        <div
+          data-testid="import-drop"
+          data-dragging={dragging}
+          className={dragging ? "rounded ring-2 ring-blue-400" : undefined}
+          onDragOver={(e) => {
+            if (!e.dataTransfer.types.includes("Files")) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "copy";
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            if (!e.dataTransfer.files.length) return;
+            e.preventDefault();
+            setDragging(false);
+            if (e.dataTransfer.files.length > 1) toast.error("Drop one file at a time; using the first");
+            void loadFile(e.dataTransfer.files[0]);
+          }}
+        >
+          <Textarea aria-label="CSV" data-testid="import-csv" rows={8} className="font-mono" placeholder={`${PLACEHOLDER}\n\n(or drop a .csv file here)`} value={csv} onChange={(e) => setCsv(e.target.value)} />
+        </div>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <input
             ref={file}
@@ -90,11 +121,9 @@ export function ImportDialog({ onDone }: { onDone: () => void }) {
             accept=".csv,text/csv"
             className="hidden"
             data-testid="csv-file"
-            onChange={async (e) => {
-              const f = e.target.files?.[0];
-              if (!f) return;
-              if (f.size > 1_000_000) return void toast.error("CSV too large (max 1 MB)");
-              setCsv(await f.text());
+            onChange={(e) => {
+              void loadFile(e.target.files?.[0]);
+              e.target.value = "";
             }}
           />
           <Button variant="outline" size="sm" onClick={() => file.current?.click()}>Upload .csv</Button>

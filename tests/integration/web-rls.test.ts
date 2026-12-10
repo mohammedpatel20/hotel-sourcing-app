@@ -238,10 +238,10 @@ describe("QC", () => {
 
   it("web_replace_clip_reel: owner only (auto-reject); clips_current has the web columns", async () => {
     const { data: reel } = await svc.from("reels").select("id").eq("hotel_id", hotelA).eq("picked", true).eq("discarded", false).single();
-    const ins = await A.db.from("clips").insert({ hotel_id: hotelA, reel_id: reel!.id, category: "Views", slot: 1, version: 2, local_name: "v2.mp4", sha256: "ab", poster_b64: "AA", size_bytes: 10 }).select("id").single();
+    const ins = await A.db.from("clips").insert({ hotel_id: hotelA, reel_id: reel!.id, category: "Views", slot: 1, version: 2, local_name: "v2.mp4", sha256: "ab", poster_b64: "AA==", size_bytes: 10 }).select("id").single();
     expect(ins.error).toBeNull();
     const cur = await B.db.from("clips_current").select("local_name, size_bytes, sha256, poster_b64").eq("id", ins.data!.id).single();
-    expect(cur.data).toEqual({ local_name: "v2.mp4", size_bytes: 10, sha256: "ab", poster_b64: "AA" });
+    expect(cur.data).toEqual({ local_name: "v2.mp4", size_bytes: 10, sha256: "ab", poster_b64: "AA==" });
     expect((await B.db.rpc("web_replace_clip_reel", { p_clip_id: ins.data!.id, p_reason: "inspector" })).error?.code).toBe("42501");
     expect((await R.db.rpc("web_replace_clip_reel", { p_clip_id: ins.data!.id, p_reason: "inspector" })).error?.code).toBe("42501");
     // A: no backup reel left in Views -> slot_unfilled, returns null; clip rejected

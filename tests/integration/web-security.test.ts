@@ -250,3 +250,24 @@ describe("L4 / L5 / L6", () => {
     await svc.from("jobs").update({ status: "failed", locked_by: null }).eq("id", jobA);
   });
 });
+
+describe("L9: clips.poster_b64 is bare base64 only (migration 20261210000002)", () => {
+  it("owner can store bare base64, empty or null; data: URLs and other text are rejected", async () => {
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a]).toString("base64"); // padded
+    for (const ok of [jpeg, "/9j/4AAQ", "", null]) {
+      const r = await B.db.from("clips").update({ poster_b64: ok }).eq("id", clipB);
+      expect(r.error, String(ok)).toBeNull();
+    }
+    for (const bad of [
+      `data:image/jpeg;base64,${jpeg}`,
+      "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=",
+      "PHN2Zz4=\" onerror=\"x",
+      "abc", // not a multiple of 4
+      "ab=c",
+      "a".repeat(60_004),
+    ]) {
+      const r = await B.db.from("clips").update({ poster_b64: bad }).eq("id", clipB);
+      expect(r.error?.code, bad.slice(0, 40)).toBe("23514");
+    }
+  });
+});

@@ -13,6 +13,7 @@ export default defineConfig({
             "apps/webapp/test/**/*.test.ts",
             "apps/extension/test/**/*.test.ts",
             "eval/**/*.test.ts",
+            "scripts/ops/test/**/*.test.ts",
           ],
           exclude: ["**/node_modules/**"],
           passWithNoTests: true,

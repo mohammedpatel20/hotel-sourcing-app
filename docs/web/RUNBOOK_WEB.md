@@ -18,7 +18,9 @@ Shown as "Instagram paused (challenge|rate_limited) until HH:MM" and in Settings
 - Resume early (only after the challenge is solved): the admin runs in the SQL editor
   `update public.workers set ig_paused_until = null, ig_status = 'unknown' where user_id = (select id from auth.users where email = 'USER@EXAMPLE');`
   then the user reloads the web app tab (the tab also keeps the pause in memory until reload).
-- Repeated challenges on the same account (2+ a day): lower that user's daily budget in Settings (default 300) and tell the team.
+- Repeated challenges on the same account (2+ a day): lower that user's daily budget (default 300; Settings only shows it, users cannot change it since review L2) and tell the team. Admin, SQL editor:
+  `update public.workers set daily_budget = 150 where user_id = (select id from auth.users where email = 'USER@EXAMPLE');`
+  (A browser that registers later starts at 300 again; re-run the update if the user adds a new Chrome profile/machine.)
 - "Instagram logged out in this browser": log in at instagram.com in the same Chrome profile; status clears on the next check (~15 s).
 
 ## Folder permission lost (NO_FOLDER)
@@ -47,6 +49,11 @@ Admin -> **Team** page -> assign hotel to another user (`web_assign_hotel`). Not
 - Reassign only hotels whose jobs are not running (Jobs page: none "running" for that hotel), else the old owner's tab may finish one more job.
 - Deactivating a user (Team page) stops their processing at the next claim; reassign their open hotels.
 
+## LLM cost
+Jobs page shows your own LLM cost (`user_costs`), Hotels shows cost per hotel. Team-wide report (per hotel, per user, per agent, average per exported hotel, hotels over USD 0.50), read-only, from any machine with the repo:
+`SUPABASE_URL=https://<ref>.supabase.co SUPABASE_KEY=<anon key> HSA_EMAIL=<your login> HSA_PASSWORD=<your password> pnpm exec tsx scripts/ops/cost-report.ts [--since 2026-12-01] [--json]`
+(type the password in your own terminal only; local stack: `set -a; eval "$(supabase status -o env)"; set +a` then run it without the variables). Replay/synthetic calls count as calls with cost 0 (column `live`). A hotel over the limit: check its Jobs for repeated inspect/revise retries.
+
 ## Backups
 - Supabase Pro takes daily backups (Dashboard -> Database -> Backups; point-in-time restore is a paid add-on).
 - Own copy before risky changes (migrations, bulk edits), from a machine with the Supabase CLI and Docker:
@@ -69,7 +76,7 @@ Error codes come from the extension (`packages/ig-bridge` `BridgeErrorCode`); th
 | `IG_NO_TAB` | Could not open/find the Instagram tab | Don't close the pinned Instagram tab; allow pop-ups/tabs; retry. Reload the extension if it repeats. |
 | `IG_LOGGED_OUT` | Instagram session missing | Log into instagram.com in the same Chrome profile. |
 | `IG_CHALLENGE` | Checkpoint/captcha | Solve it in the Instagram tab; IG jobs pause 3 h ("Instagram paused"). |
-| `IG_RATE_LIMITED` | 429 / "try again later" | Wait out the 3 h pause; consider a lower daily budget. |
+| `IG_RATE_LIMITED` | 429 / "try again later" | Wait out the 3 h pause; consider a lower daily budget (SQL in "Instagram paused"). |
 | `IG_NOT_FOUND` | Account/reel missing or private | Not retried. Check the hotel's Instagram handle; the pipeline picks another reel. |
 | `PARSE_FAILED` | Instagram page/JSON shape changed | Retry once later; if many jobs fail with it, Instagram changed something: report (extension fix + release needed). |
 | `NOT_DOWNLOADED` | Inspect/cut before download, or raw file cleaned/moved | Retry the job (re-downloads). Check the folder wasn't moved or emptied. |

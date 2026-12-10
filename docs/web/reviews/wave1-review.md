@@ -183,7 +183,7 @@ Migration `supabase/migrations/20261207000010_web_security_fixes.sql`; tests `te
 | M5 lost lease | **fixed** | loop aborts the handler's `AbortSignal` when `web_touch_job` returns false; DB client proxy refuses new queries, bridge/LLM calls throw `LeaseLostError`; the loop neither completes nor fails the job. |
 | L7 cover/raw URL | **fixed** | `isIgCdnUrl()` (https, no port/credentials, `*.cdninstagram.com` / `*.fbcdn.net`) before every cover and raw fetch. |
 | L8 IG tab prefix | **fixed** | `isIgUrl()` exact origin by URL parsing. |
-| L9 poster data URL | **fixed (app)** | `posterSrc()` builds `data:image/jpeg;base64,` only from a base64-charset value. DB check constraint not added. |
+| L9 poster data URL | **fixed** | `posterSrc()` builds `data:image/jpeg;base64,` only from a base64-charset value. DB (ARC, 2026-12-10): migration `20261210000002_poster_b64_check.sql` replaces `clips_poster_b64_check` with length <= 60 000 **and** strict base64 (charset + padding, `''` allowed); existing rows: `data:image/jpeg;base64,` prefix stripped, anything else invalid set to null. Test: `web-security.test.ts` "L9". |
 | L10 CSV formulas | **fixed** | `Papa.unparse(..., { escapeFormulae: true })`. |
 | L11 log redaction | **fixed** | string scrubbing of `sk-ant-…`, `Bearer …`, JWTs; deep objects redacted instead of passed through. |
 | L12 framing + filenames | **fixed** | frame-buster in `main.tsx` (no render inside a frame); `sanitizeName` trims `.`/space again after truncation. |

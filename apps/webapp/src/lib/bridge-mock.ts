@@ -1,6 +1,7 @@
 // Deterministic mock of the extension (VITE_BRIDGE=mock, unit tests, e2e demo). Implements every BridgeKind with
 // fixtures/ig/*.json listings, a placeholder JPEG for sheets/posters and a tiny embedded 720x1280 mp4 for clip.read.
-// Errors can be injected per kind (mock.failNext). State (downloads, clips) is in memory per mock instance.
+// Errors can be injected per kind (mock.failNext). State (downloads, clip files) is in memory per mock instance, so
+// each instance behaves like one computer's folder: clip.read / hotel.export of a clip never cut here -> NOT_DOWNLOADED.
 import type { BridgeError, BridgeErrorCode, BridgeKind, BridgeRequest, BridgeResponse, BridgeResult, IgReel } from "@hsa/ig-bridge";
 import defaultListing from "../../../../fixtures/ig/default-listing.json";
 import hotelmi from "../../../../fixtures/ig/hotelmi.json";
@@ -40,6 +41,8 @@ export interface MockBridge extends Bridge {
   setHello(patch: Partial<BridgeResult<"hello">>): void;
   /** raw reels "on disk": hotelId -> codes */
   readonly downloaded: Map<string, Set<string>>;
+  /** clip files "on disk": `${hotelId}/${localName}` */
+  readonly clipFiles: Set<string>;
   reset(): void;
 }
 
@@ -68,6 +71,7 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
   const calls: BridgeRequest[] = [];
   const failures = new Map<BridgeKind, { error: BridgeError; times: number }>();
   const downloaded = new Map<string, Set<string>>();
+  const clipFiles = new Set<string>();
   const durations = new Map<string, number>();
   let hello: BridgeResult<"hello"> = {
     extVersion: "0.1.0-mock", protocol: 1, folderReady: true, folderName: "HSA (mock)", igLoggedIn: true, webcodecsH264: true, ...opts.hello,
@@ -146,6 +150,7 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
       case "clip.cut": {
         if (!isDownloaded(req.hotelId, req.code)) return err("NOT_DOWNLOADED", `raw/${req.hotelId}/${req.code}.mp4 missing`);
         const dur = Math.round(req.segments.reduce((n, s) => n + (s.endS - s.startS), 0) * 100) / 100;
+        clipFiles.add(`${req.hotelId}/${req.clipId}_v${req.version}.mp4`);
         return {
           localName: `${req.clipId}_v${req.version}.mp4`, sizeBytes: Math.round(dur * 450_000), width: 720, height: 1280, durationS: dur,
           sha256: hashHex(`${req.clipId}:${req.version}:${JSON.stringify(req.segments)}`), posterJpegB64: PLACEHOLDER_JPEG_B64,
@@ -153,13 +158,17 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
         };
       }
       case "clip.read": {
+        if (!clipFiles.has(`${req.hotelId}/${req.localName}`)) return err("NOT_DOWNLOADED", `clip ${req.localName} not found in folder`);
         const total = Math.floor((TINY_MP4_B64.length * 3) / 4) - (TINY_MP4_B64.endsWith("==") ? 2 : TINY_MP4_B64.endsWith("=") ? 1 : 0);
         const bin = atob(TINY_MP4_B64);
         const end = Math.min(total, req.offset + req.length);
         return { b64: btoa(bin.slice(req.offset, end)), totalBytes: total, done: end >= total };
       }
-      case "hotel.export":
+      case "hotel.export": {
+        const missingFile = req.files.find((f) => !clipFiles.has(`${req.hotelId}/${f.from}`));
+        if (missingFile) return err("NOT_DOWNLOADED", `clip ${missingFile.from} not found in folder`);
         return { folder: `export/${req.folderName}`, written: [...req.files.map((f) => f.to), "submission.csv"] };
+      }
       case "hotel.cleanupRaw": {
         const n = downloaded.get(req.hotelId)?.size ?? 0;
         downloaded.delete(req.hotelId);
@@ -176,6 +185,7 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
     mode: "mock",
     calls,
     downloaded,
+    clipFiles,
     failNext(kind, error, times = 1) {
       failures.set(kind, { error: typeof error === "string" ? err(error, `injected ${error}`) : error, times });
     },
@@ -186,6 +196,7 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
       calls.length = 0;
       failures.clear();
       downloaded.clear();
+      clipFiles.clear();
     },
     async call<K extends BridgeKind>(req: RequestOf<K>): Promise<BridgeResponse<K>> {
       calls.push(req);

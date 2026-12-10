@@ -138,12 +138,31 @@ describe("clip handlers", () => {
     expect(bridge.calls.map((c) => c.kind)).toEqual(["reel.inspect"]);
   });
 
-  it("inspect_and_cut: raw missing -> raw_local=false + download requeued", async () => {
+  it("inspect_and_cut: raw not on this computer (reassigned) -> downloaded inline, then cut", async () => {
     const { h, reel } = await setup({ downloaded: false });
+    reel.raw_local = false;
     await handleInspectAndCut(job("inspect_and_cut", { hotelId: h.id, reelId: reel.id, category: "Views", slot: 1, version: 1 }), makeCtx(db, bridge));
-    expect(reel.raw_local).toBe(false);
-    expect(db.jobs("download_reel")[0]!.payload).toMatchObject({ reelId: reel.id, igCode: "FXQlivqRf96", version: 1 });
-    expect(db.table("clips")).toHaveLength(0);
+    expect(bridge.calls.map((c) => c.kind)).toEqual(["reel.inspect", "reel.download", "reel.inspect", "clip.cut"]);
+    expect(reel.raw_local).toBe(true);
+    expect(db.calls("web_ig_take_budget")).toHaveLength(1);
+    expect(db.jobs("download_reel")).toHaveLength(0);
+    expect(db.table("clips")[0]).toMatchObject({ qc_status: "pending", version: 1 });
+  });
+
+  it("inspect_and_cut: raw missing while Instagram is not usable -> retry later without using an attempt", async () => {
+    const { h, reel } = await setup({ downloaded: false });
+    const ctx = { ...makeCtx(db, bridge), igReady: () => false };
+    const run = handleInspectAndCut(job("inspect_and_cut", { hotelId: h.id, reelId: reel.id, category: "Views", slot: 1, version: 1 }), ctx);
+    await expect(run).rejects.toMatchObject({ name: "RetryableError", keepAttempt: true });
+    expect(bridge.calls.map((c) => c.kind)).toEqual(["reel.inspect"]);
+  });
+
+  it("inspect_and_cut: raw missing and reel gone on IG -> rejected clip + next reel", async () => {
+    const { h, reel, backup } = await setup({ downloaded: false });
+    bridge.failNext("reel.download", "IG_NOT_FOUND");
+    await handleInspectAndCut(job("inspect_and_cut", { hotelId: h.id, reelId: reel.id, category: "Views", slot: 1, version: 1 }), makeCtx(db, bridge));
+    expect(db.table("clips")[0]).toMatchObject({ qc_status: "rejected", remark: "auto: download_not_found" });
+    expect(db.jobs("download_reel")[0]!.payload).toMatchObject({ reelId: backup.id, version: 2 });
   });
 
   it("inspect_and_cut: SPEC_FAILED -> rejected low_quality + replace", async () => {
@@ -204,6 +223,16 @@ describe("clip handlers", () => {
     expect(ctx.events.find((e) => e.kind === "llm_call")!.data).toMatchObject({ agent: "reviser", model: "claude-sonnet-5-5" });
   });
 
+  it("revise_clip on the new owner's computer: raw missing -> downloaded inline, v2 cut (no failure)", async () => {
+    const { h, reel } = await setup({ code: "FXtestreel1", downloaded: false });
+    reel.raw_local = false;
+    const clipId = await clipIdFor(h.id, "Views", 1, 1);
+    db.table("clips").push(db.defaults("clips", { id: clipId, hotel_id: h.id, reel_id: reel.id, category: "Views", slot: 1, version: 1, cuts: [{ start: 0.5, end: 7.5 }], issues: [], qc_status: "needs_editing", local_name: null }));
+    await handleReviseClip(job("revise_clip", { hotelId: h.id, clipId, remark: "cut the start" }), makeCtx(db, bridge));
+    expect(bridge.calls.map((c) => c.kind)).toEqual(["reel.inspect", "reel.download", "reel.inspect", "clip.cut"]);
+    expect(db.table("clips").find((c) => c.version === 2)).toMatchObject({ qc_status: "pending", reel_id: reel.id });
+  });
+
   it("export_hotel: only approved current versions; no approved clips -> FatalError", async () => {
     const { h, reel } = await setup();
     await expect(handleExportHotel(job("export_hotel", { hotelId: h.id }), makeCtx(db, bridge))).rejects.toThrow(/no approved clips/);
@@ -212,9 +241,40 @@ describe("clip handlers", () => {
       db.defaults("clips", { hotel_id: h.id, reel_id: reel.id, category: "Views", slot: 1, version: 2, qc_status: "pending", local_name: "a_v2.mp4" }),
       db.defaults("clips", { hotel_id: h.id, reel_id: reel.id, category: "Rooms", slot: 1, version: 1, qc_status: "approved", local_name: "b_v1.mp4" }),
     );
+    bridge.clipFiles.add(`${h.id}/b_v1.mp4`);
     await handleExportHotel(job("export_hotel", { hotelId: h.id }), makeCtx(db, bridge));
     const exp = bridge.calls.find((c) => c.kind === "hotel.export");
     if (exp?.kind !== "hotel.export") throw new Error("no export call");
     expect(exp.files).toEqual([{ from: "b_v1.mp4", to: "Hotel Mi Singapore_Rooms_01.mp4" }]);
+  });
+
+  it("export_hotel after a reassign: approved clips not on this computer are re-cut (same id/version/cuts) first", async () => {
+    const { h, reel } = await setup({ downloaded: false });
+    reel.raw_local = false;
+    const id1 = await clipIdFor(h.id, "Views", 1, 1);
+    const id2 = await clipIdFor(h.id, "Rooms", 1, 1);
+    db.table("clips").push(
+      db.defaults("clips", { id: id1, hotel_id: h.id, reel_id: reel.id, category: "Views", slot: 1, version: 1, cuts: [{ start: 1, end: 6 }], qc_status: "approved", local_name: null }),
+      // local_name still set but the file is not in this folder (e.g. deleted): re-cut too
+      db.defaults("clips", { id: id2, hotel_id: h.id, reel_id: reel.id, category: "Rooms", slot: 1, version: 1, cuts: [{ start: 2, end: 5 }], qc_status: "approved", local_name: `${id2}_v1.mp4`, sha256: "old" }),
+    );
+    await handleExportHotel(job("export_hotel", { hotelId: h.id }), makeCtx(db, bridge));
+    const cuts = bridge.calls.filter((c) => c.kind === "clip.cut");
+    expect(cuts).toHaveLength(2);
+    expect(cuts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ clipId: id1, version: 1, segments: [{ startS: 1, endS: 6 }] }),
+        expect.objectContaining({ clipId: id2, version: 1, segments: [{ startS: 2, endS: 5 }] }),
+      ]),
+    );
+    expect(bridge.calls.filter((c) => c.kind === "reel.download")).toHaveLength(1);
+    expect(db.table("clips")).toHaveLength(2); // no new versions
+    const rows = db.table("clips");
+    expect(rows.find((c) => c.id === id1)).toMatchObject({ local_name: `${id1}_v1.mp4`, qc_status: "approved" });
+    expect(rows.find((c) => c.id === id2)!.sha256).not.toBe("old");
+    const exp = bridge.calls.find((c) => c.kind === "hotel.export");
+    if (exp?.kind !== "hotel.export") throw new Error("no export call");
+    expect(exp.files.map((f) => f.from).sort()).toEqual([`${id1}_v1.mp4`, `${id2}_v1.mp4`].sort());
+    expect(hotelOf(h.id).status).toBe("exported");
   });
 });

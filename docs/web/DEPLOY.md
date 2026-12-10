@@ -1,5 +1,7 @@
 # Deploying the browser app (one-time setup, for Mo)
 
+Owner checklist (order of all one-time steps, live tests, cost check, eval): `docs/web/PILOT.md`.
+
 What goes where:
 - **Web app** (static files) -> GitHub Pages, built by `.github/workflows/pages-deploy.yml` on every push to `main`.
 - **Database + logins** -> a hosted Supabase project; schema applied by `.github/workflows/db-migrate.yml` (manual).
@@ -35,8 +37,9 @@ Variables are visible to anyone with repo read access; that is intended (they en
 ## 3. Hosted Supabase project
 1. supabase.com -> New project (Pro plan; region close to the team). Save the DB password in your password manager (also as the `SUPABASE_DB_PASSWORD` secret).
 2. **Authentication -> Sign In / Providers**: turn **off** "Allow new users to sign up". Keep Email provider on (password login). Turn off "Confirm email" or confirm users when you create them.
-3. **Authentication -> URL Configuration**: Site URL = `https://<owner>.github.io/<repo>/`; add the same URL to Redirect URLs.
-4. **Authentication -> Emails -> SMTP**: set a custom SMTP sender (the built-in one is rate-limited to a few mails/hour and only for team addresses). Today the app does not send mails itself (no invite/reset screen yet), so this can wait, but do it before relying on password-reset mails.
+3. **Authentication -> URL Configuration**: Site URL = `https://<owner>.github.io/<repo>/` (with the trailing slash). Redirect URLs: add exactly `https://<owner>.github.io/<repo>/` (and your custom domain URL / Cloudflare Pages URL if used). "Forgot password?" sends `redirectTo = <page origin> + <VITE_BASE>`; a URL that is not in this list is silently replaced by the Site URL.
+4. **Authentication -> Emails -> SMTP**: set a custom SMTP sender (the built-in one is rate-limited to a few mails/hour and only for team addresses). Needed for invites and password-reset mails (section 4a).
+   **Authentication -> Emails -> Templates** (recommended): the default templates work (they land on `<site>/#access_token=...`, which the app consumes before its router starts). For links that also work when opened in another browser and are not eaten by mail scanners that pre-open links, change the link in **Invite user** to `{{ .SiteURL }}?token_hash={{ .TokenHash }}&type=invite` and in **Reset password** to `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery`. Both shapes are handled by `apps/webapp/src/lib/auth-link.ts` and open `#/set-password`.
 5. Set the variables/secrets of section 2, then **Actions -> db-migrate -> Run workflow** with `dry_run` ticked: check the list of migrations in the log. Run again with `dry_run` unticked to apply. It never runs `seed.sql` / `seed_web.sql`.
 6. **SQL editor** (dashboard, logged in as you), run once:
    ```sql
@@ -53,7 +56,15 @@ Variables are visible to anyone with repo read access; that is intended (they en
 The **first** user created in the project becomes `admin` and active automatically (trigger `handle_new_user`); every later user is an inactive `sourcer` until an admin activates them.
 1. Authentication -> Users -> **Add user -> Create new user**: your email + a strong password, tick "Auto confirm user". This is the admin.
 2. Push to `main` (or Actions -> pages-deploy -> Run workflow), open the site, log in. Team page shows you as admin.
-3. Each team member: Add user -> Create new user (auto confirm), send them the password privately; then in the web app **Team** page set the role and **activate** them. (There is no in-app "set password"/invite screen yet; a member who needs a new password gets one from you via the dashboard.)
+3. Each team member: see 4a.
+
+## 4a. Inviting team members and password resets
+1. Supabase -> Authentication -> Users -> **Add user -> Send invitation** -> their email. (The Team page has a short guide and a link to this dashboard page.)
+2. They click the mail link -> the app opens **Set password** (`#/set-password`), they choose a password (min 8 characters).
+3. They are now an **inactive** `sourcer`: the app tells them to wait. You open **Team** (inactive users are listed first, highlighted, with an "inactive" badge), set the role and tick **Active**. They reload and can work.
+4. Forgotten password: **Forgot password?** on the sign-in page mails a reset link (same Set password screen). As admin you can also use Users -> "Send password recovery". Expired/used links show "Link not valid" with a pointer to request a new one.
+5. Fallback without SMTP: Add user -> Create new user (auto confirm) and send the password privately; they can change it later via Forgot password.
+6. Local dev: mails go to mailpit (http://127.0.0.1:55324). Local GoTrue only redirects to the host of `site_url` in `supabase/config.toml` (127.0.0.1), so a reset mail requested from `http://localhost:3200` links to the MVP Site URL; open the app via `http://127.0.0.1:3200` or paste the `#access_token=...` part after the app URL. e2e: `apps/webapp/e2e/auth-links.spec.ts`.
 
 ## 5. Release the extension
 1. Set `EXT_PAGES_ORIGIN` (section 2).
