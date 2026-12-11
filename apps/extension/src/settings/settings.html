@@ -15,6 +15,7 @@
     <h2>Local folder</h2>
     <p>Raw reels, clips and exports are saved here: <code>raw/</code>, <code>clips/</code>, <code>export/</code>.</p>
     <p>Status: <strong id="folder-status" data-testid="folder-status">checking…</strong></p>
+    <p class="muted">Processing engine sees it as: <strong id="engine-folder" data-testid="engine-folder">checking…</strong></p>
     <button id="pick" data-testid="pick-folder">Choose folder</button>
     <button id="regrant" data-testid="regrant-folder" hidden>Re-grant access</button>
     <p class="muted">Tip: when Chrome asks, choose “Allow on every visit” so the folder stays available.</p>
@@ -23,7 +24,9 @@
   <section>
     <h2>Instagram</h2>
     <p>The extension uses your own Instagram login in this Chrome profile, in one pinned background tab, at human pace.</p>
-    <p><a href="https://www.instagram.com/" target="_blank" rel="noopener">Open Instagram and log in</a></p>
+    <p>Status: <strong id="ig-status" data-testid="ig-status">not checked yet</strong></p>
+    <button id="ig-login" data-testid="ig-login">Open Instagram to log in</button>
+    <button id="ig-check" class="secondary" data-testid="ig-check">Check login</button>
   </section>
 
   <section>
@@ -36,6 +39,11 @@
     <p id="portal-status" class="muted"></p>
   </section>
 </main>
+  <section>
+    <h2>Activity <button id="act-clear" class="secondary small">Clear</button></h2>
+    <p class="muted">Live log of what the extension is doing (Instagram requests, folder, video work, errors). Newest first.</p>
+    <ol id="activity" data-testid="activity" class="activity"><li class="muted">Nothing yet.</li></ol>
+  </section>
 <script type="module" src="settings.js"></script>
 </body>
 </html>

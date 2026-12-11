@@ -51,13 +51,16 @@ test("extension loads with the fixed ID and the web app sees it connected, no fo
   // processing can start but stays blocked on the folder (no IG/folder jobs claimed)
   await expect(page.getByTestId("status-bar")).toContainText(/Processing stopped|Start processing/);
 
-  // "Open extension settings" opens the extension's own settings page
-  const opened = ctx.waitForEvent("page");
+  // "Open extension settings" opens the side panel, or (when Chrome refuses without a gesture) the settings tab.
+  // The side panel is not a Playwright page, so only the tab fallback is observable here.
+  const opened = ctx.waitForEvent("page", { timeout: 3000 }).catch(() => null);
   await page.getByTestId("open-ext-settings").click();
   const settings = await opened;
-  await settings.waitForLoadState();
-  expect(settings.url()).toContain(`chrome-extension://${EXT_ID}/`);
-  await settings.close();
+  if (settings) {
+    await settings.waitForLoadState();
+    expect(settings.url()).toContain(`chrome-extension://${EXT_ID}/`);
+    await settings.close();
+  }
   await page.close();
 });
 

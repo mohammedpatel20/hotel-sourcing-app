@@ -33,6 +33,37 @@ export function redact(v: unknown, depth = 0): unknown {
   return out;
 }
 
+// ---------- activity feed (UI) ----------
+// Every info+ entry also lands in a small in-memory ring that the UI shows as a live "Activity" log.
+export interface ActivityEntry { id: number; time: string; level: Level; service: string; msg: string; detail: string }
+const ACTIVITY_MAX = 300;
+const HIDE = new Set(["time", "level", "service", "msg", "stack", "workerId"]);
+let activitySeq = 0;
+const activity: ActivityEntry[] = [];
+const activityListeners = new Set<(e: ActivityEntry) => void>();
+export function onActivity(fn: (e: ActivityEntry) => void): () => void { activityListeners.add(fn); return () => void activityListeners.delete(fn); }
+export function recentActivity(): ActivityEntry[] { return activity.slice(); }
+export function clearActivity() { activity.length = 0; }
+/** Compact one-line rendering of an entry's fields (errors by message). */
+export function activityDetail(entry: Bindings): string {
+  const parts: string[] = [];
+  for (const [k, v] of Object.entries(entry)) {
+    if (HIDE.has(k) || v === undefined || v === null) continue;
+    const val = typeof v === "object" ? ((v as { message?: unknown }).message !== undefined ? String((v as { message?: unknown }).message) : JSON.stringify(v)) : String(v);
+    parts.push(`${k}=${val.length > 300 ? `${val.slice(0, 300)}…` : val}`);
+  }
+  return parts.join(" · ");
+}
+function tapActivity(entry: Bindings) {
+  const e: ActivityEntry = {
+    id: ++activitySeq, time: String(entry.time), level: entry.level as Level, service: String(entry.service ?? ""),
+    msg: String(entry.msg ?? ""), detail: activityDetail(entry),
+  };
+  activity.push(e);
+  if (activity.length > ACTIVITY_MAX) activity.splice(0, activity.length - ACTIVITY_MAX);
+  for (const l of activityListeners) l(e);
+}
+
 function make(base: Bindings): Logger {
   const emit = (level: Level) => (obj: Bindings | string, msg?: string) => {
     if (ORDER[level] < ORDER[MIN]) return;
@@ -41,6 +72,7 @@ function make(base: Bindings): Logger {
     // eslint-disable-next-line no-console
     (level === "error" ? console.error : level === "warn" ? console.warn : level === "debug" ? console.debug : console.info)(entry);
     if (sink && ORDER[level] >= ORDER.warn) sink(entry);
+    if (ORDER[level] >= ORDER.info) tapActivity(entry);
   };
   return { debug: emit("debug"), info: emit("info"), warn: emit("warn"), error: emit("error"), child: (b) => make({ ...base, ...b }) };
 }

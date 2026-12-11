@@ -4,13 +4,15 @@
 import { BridgeRequest, PROTOCOL_VERSION, type BridgeError } from "@hsa/ig-bridge";
 import { EXT_VERSION, PORTAL_ORIGIN_KEY, isAllowedOrigin } from "./config";
 import { BridgeFailure, fail, toBridgeError } from "./errors";
-import { cachedLoggedIn, igListReels, igProfile, igSearch, probeLoggedIn, resolveVideo } from "./ig/controller";
+import { cachedLoggedIn, igListReels, igLoginStatus, igProfile, igSearch, igShowTab, probeLoggedIn, resolveVideo } from "./ig/controller";
 import { pagePortalCards } from "./ig/page";
 import { parsePortalCards } from "./ig/parse";
-import { OFFSCREEN_TARGET, type InternalResponse, type OffscreenMessage, type OffscreenOp, type OffscreenOps } from "./lib/internal";
+import { OFFSCREEN_TARGET, SW_TARGET, type InternalResponse, type OffscreenMessage, type OffscreenOp, type OffscreenOps } from "./lib/internal";
 import { createLogger, since } from "./log";
+import { collectActivity, type StoredActivity } from "./lib/activity";
 
 const log = createLogger("ext-sw");
+const activityFeed = collectActivity();
 
 // ---------- offscreen ----------
 let creating: Promise<void> | null = null;
@@ -62,7 +64,7 @@ async function portalImport() {
 }
 
 // ---------- router ----------
-async function handle(req: BridgeRequest): Promise<unknown> {
+async function handle(req: BridgeRequest, windowId?: number): Promise<unknown> {
   switch (req.kind) {
     case "hello": {
       const [st, igLoggedIn] = await Promise.all([
@@ -72,7 +74,7 @@ async function handle(req: BridgeRequest): Promise<unknown> {
       return { extVersion: EXT_VERSION, protocol: PROTOCOL_VERSION, ...st, igLoggedIn };
     }
     case "openSettings":
-      await chrome.runtime.openOptionsPage();
+      await openPanel(windowId);
       return { opened: true };
     case "ig.search": return igSearch(req.query);
     case "ig.profile": return igProfile(req.username);
@@ -95,7 +97,7 @@ async function handle(req: BridgeRequest): Promise<unknown> {
 }
 
 /** Validate + dispatch one external message. Exported for tests of the guard logic. */
-export async function onBridgeMessage(raw: unknown, origin: string | undefined): Promise<{ ok: true; result: unknown } | { ok: false; error: BridgeError }> {
+export async function onBridgeMessage(raw: unknown, origin: string | undefined, windowId?: number): Promise<{ ok: true; result: unknown } | { ok: false; error: BridgeError }> {
   const kind = (raw as { kind?: unknown } | null)?.kind;
   const l = log.child({ kind: typeof kind === "string" ? kind.slice(0, 40) : "?" });
   if (!isAllowedOrigin(origin)) {
@@ -111,7 +113,7 @@ export async function onBridgeMessage(raw: unknown, origin: string | undefined):
   const bound = l.child({ ...("hotelId" in req ? { hotelId: req.hotelId } : {}), ...("clipId" in req ? { clipId: req.clipId } : {}), ...("code" in req ? { code: req.code } : {}) });
   const t0 = performance.now();
   try {
-    const result = await track(handle(req));
+    const result = await track(handle(req, windowId));
     bound[req.kind === "hello" || req.kind === "clip.read" ? "debug" : "info"]({ durationMs: since(t0) }, "bridge ok");
     return { ok: true, result };
   } catch (e) {
@@ -122,10 +124,51 @@ export async function onBridgeMessage(raw: unknown, origin: string | undefined):
 }
 
 chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
-  void onBridgeMessage(msg, sender.origin).then(sendResponse);
+  void onBridgeMessage(msg, sender.origin, sender.tab?.windowId).then(sendResponse);
   return true;
 });
 
-chrome.action.onClicked.addListener(() => void chrome.runtime.openOptionsPage());
+// ---------- side panel ----------
+// The settings page lives in Chrome's side panel (toolbar icon opens it). sidePanel.open needs a user gesture;
+// when the web app's click does not carry one through, fall back to the settings tab.
+async function openPanel(windowId?: number): Promise<void> {
+  try {
+    if (windowId === undefined) throw new Error("no window");
+    await chrome.sidePanel.open({ windowId });
+  } catch (e) {
+    log.debug({ err: e }, "side panel open failed; opening settings tab");
+    await chrome.runtime.openOptionsPage();
+  }
+}
+const panelBehavior = () => chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch((e: unknown) => log.warn({ err: e }, "setPanelBehavior failed"));
+void panelBehavior();
+
+// Internal messages from the settings panel (same extension only).
+type SwMessage =
+  | { target: typeof SW_TARGET; op: "igStatus"; open?: boolean }
+  | { target: typeof SW_TARGET; op: "igShowTab" }
+  | { target: typeof SW_TARGET; op: "engineFolder"; restart?: boolean }
+  | { target: typeof SW_TARGET; op: "activity"; entry: StoredActivity }
+  | { target: typeof SW_TARGET; op: "activityClear" };
+
+/** Folder status as the offscreen document (which does all file IO) sees it. `restart` recreates the document first,
+ *  so a permission just granted in the settings panel is picked up. */
+async function engineFolder(restart: boolean) {
+  if (restart && (await chrome.offscreen.hasDocument())) {
+    await chrome.offscreen.closeDocument().catch((e: unknown) => log.warn({ err: e }, "closeDocument failed"));
+  }
+  return offscreen("status", {});
+}
+chrome.runtime.onMessage.addListener((msg: SwMessage, sender, sendResponse) => {
+  if (msg?.target !== SW_TARGET || sender.id !== chrome.runtime.id) return false;
+  if (msg.op === "activity") { activityFeed.add(msg.entry); return false; }
+  if (msg.op === "activityClear") { void activityFeed.clear(); return false; }
+  const run = msg.op === "igStatus" ? igLoginStatus(Boolean(msg.open)) : msg.op === "igShowTab" ? igShowTab().then(() => null) : msg.op === "engineFolder" ? engineFolder(Boolean(msg.restart)) : null;
+  if (!run) return false;
+  run
+    .then((result) => sendResponse({ ok: true, result } satisfies InternalResponse<unknown>))
+    .catch((e: unknown) => sendResponse({ ok: false, error: toBridgeError(e) } satisfies InternalResponse<unknown>));
+  return true;
+});
 
 chrome.runtime.onInstalled.addListener((d) => log.info({ reason: d.reason, version: EXT_VERSION }, "installed"));

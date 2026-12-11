@@ -70,10 +70,12 @@ export function igJson(r: IgFetchResult): Json {
 // ---------- search ----------
 /** /api/v1/web/search/topsearch/ -> candidates (accounts only). */
 export function parseTopsearch(j: Json): IgCandidate[] {
-  if (!Array.isArray(j.users)) throw fail("PARSE_FAILED", "topsearch: no users array");
+  // topsearch / top_serp: users: [{ user: {...} }]; users/search: users: [{...}] (flat).
+  if (!Array.isArray(j.users)) throw fail("PARSE_FAILED", "search: no users array");
   const out: IgCandidate[] = [];
   for (const entry of j.users) {
-    const u = obj(obj(entry)?.user);
+    const e = obj(entry);
+    const u = obj(e?.user) ?? (e && typeof e.username === "string" ? e : null);
     if (!u) continue;
     const c = IgCandidate.safeParse({
       username: str(u.username),

@@ -2,12 +2,33 @@
 // set the Client Portal origin (optional host permission requested for that origin only).
 import { EXT_VERSION, PORTAL_ORIGIN_KEY } from "../config";
 import { folderStatus, loadFolderHandle, saveFolderHandle } from "../lib/folder";
+import { SW_TARGET, type InternalResponse } from "../lib/internal";
+import { ACTIVITY_KEY, forwardActivity, type StoredActivity } from "../lib/activity";
 import { createLogger } from "../log";
 
 const log = createLogger("ext-settings");
+forwardActivity("panel");
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-async function render() {
+let engineRestarted = false;
+/** What the offscreen engine sees. If the panel has access but the engine doesn't, restart the engine once. */
+async function renderEngine(panelReady: boolean, restart = false) {
+  const el = $("engine-folder");
+  try {
+    let r = (await chrome.runtime.sendMessage({ target: SW_TARGET, op: "engineFolder", restart })) as InternalResponse<{ folderReady: boolean }> | undefined;
+    if (r?.ok && panelReady && !r.result.folderReady && !restart && !engineRestarted) {
+      engineRestarted = true;
+      r = (await chrome.runtime.sendMessage({ target: SW_TARGET, op: "engineFolder", restart: true })) as typeof r;
+    }
+    if (!r) { el.textContent = "unknown (reload the extension)"; el.className = "warn"; return; }
+    if (!r.ok) { el.textContent = r.error.message; el.className = "warn"; return; }
+    el.textContent = r.result.folderReady ? "✓ ready" : panelReady ? "✗ no access: press Re-grant access and choose “Allow on every visit”" : "✗ no access";
+    el.className = r.result.folderReady ? "ok" : "bad";
+    $("regrant").hidden = r.result.folderReady && panelReady;
+  } catch (e) { el.textContent = (e as Error).message; el.className = "warn"; }
+}
+
+async function render(restartEngine = false) {
   $("version").textContent = EXT_VERSION;
   $("extid").textContent = chrome.runtime.id;
   const st = await folderStatus();
@@ -15,6 +36,7 @@ async function render() {
     ? `${st.name} — ${st.ready ? "ready" : st.permission === "prompt" ? "access needs re-granting" : "access denied"}`
     : "no folder chosen";
   $("regrant").hidden = !st.name || st.ready;
+  await renderEngine(st.ready, restartEngine);
   const portal = (await chrome.storage.local.get(PORTAL_ORIGIN_KEY))[PORTAL_ORIGIN_KEY];
   if (typeof portal === "string") {
     $<HTMLInputElement>("portal").value = portal;
@@ -31,13 +53,13 @@ $("pick").addEventListener("click", async () => {
   } catch (e) {
     if ((e as Error).name !== "AbortError") log.error({ err: e }, "folder pick failed");
   }
-  await render();
+  await render(true);
 });
 
 $("regrant").addEventListener("click", async () => {
   const h = await loadFolderHandle();
   if (h) await h.requestPermission({ mode: "readwrite" });
-  await render();
+  await render(true);
 });
 
 $("portal-form").addEventListener("submit", async (ev) => {
@@ -51,5 +73,76 @@ $("portal-form").addEventListener("submit", async (ev) => {
   await render();
 });
 
-document.addEventListener("visibilitychange", () => { if (!document.hidden) void render(); });
+// ---------- Instagram login status ----------
+type IgStatus = { loggedIn: boolean | null; challenge: boolean };
+let igPoll: ReturnType<typeof setInterval> | null = null;
+
+function showIg(st: IgStatus | null, err?: string) {
+  const el = $("ig-status");
+  el.className = "";
+  if (err) { el.textContent = `could not check (${err})`; el.classList.add("warn"); return; }
+  if (!st || st.loggedIn === null) { el.textContent = "unknown, press Check login"; el.classList.add("warn"); return; }
+  if (st.challenge) { el.textContent = "Instagram wants a security check: solve it in the Instagram tab"; el.classList.add("warn"); return; }
+  el.textContent = st.loggedIn ? "✓ Logged in" : "✗ Not logged in";
+  el.classList.add(st.loggedIn ? "ok" : "bad");
+  $<HTMLButtonElement>("ig-login").textContent = st.loggedIn ? "Show Instagram tab" : "Open Instagram to log in";
+  if (st.loggedIn && !st.challenge && igPoll) { clearInterval(igPoll); igPoll = null; }
+}
+
+async function igStatus(open: boolean): Promise<void> {
+  try {
+    const r = (await chrome.runtime.sendMessage({ target: SW_TARGET, op: "igStatus", open })) as InternalResponse<IgStatus> | undefined;
+    if (!r) showIg(null, "extension needs a reload: chrome://extensions → reload on Hotel Sourcing");
+    else if (r.ok) showIg(r.result);
+    else showIg(null, r.error.message);
+  } catch (e) { showIg(null, (e as Error).message); }
+}
+
+$("ig-check").addEventListener("click", async () => {
+  const btn = $<HTMLButtonElement>("ig-check");
+  btn.disabled = true;
+  $("ig-status").textContent = "checking…";
+  await igStatus(true);
+  btn.disabled = false;
+});
+
+$("ig-login").addEventListener("click", async () => {
+  const r = (await chrome.runtime.sendMessage({ target: SW_TARGET, op: "igShowTab" })) as InternalResponse<null> | undefined;
+  if (!r || !r.ok) { showIg(null, r ? r.error.message : "extension needs a reload: chrome://extensions → reload on Hotel Sourcing"); return; }
+  // Watch the tab until the login lands (stops itself once logged in, or after 10 minutes).
+  if (igPoll) clearInterval(igPoll);
+  const until = Date.now() + 10 * 60_000;
+  igPoll = setInterval(() => { if (Date.now() > until && igPoll) { clearInterval(igPoll); igPoll = null; } void igStatus(false); }, 3000);
+});
+
+void igStatus(false);
+
+// ---------- activity ----------
+const CTX_LABEL: Record<string, string> = { engine: "engine", offscreen: "video/folder", panel: "panel" };
+function renderActivity(list: StoredActivity[]) {
+  const ol = $("activity");
+  ol.replaceChildren();
+  if (!list.length) { const li = document.createElement("li"); li.className = "muted"; li.textContent = "Nothing yet."; ol.append(li); return; }
+  for (const e of [...list].reverse()) {
+    const li = document.createElement("li");
+    li.className = e.level;
+    const t = document.createElement("span"); t.className = "t"; t.textContent = `${new Date(e.time).toLocaleTimeString()} ${CTX_LABEL[e.ctx] ?? e.ctx}`;
+    const m = document.createElement("span"); m.className = "m"; m.textContent = e.msg;
+    li.append(t, m);
+    if (e.detail) { const d = document.createElement("span"); d.className = "d"; d.textContent = e.detail; li.append(d); }
+    ol.append(li);
+  }
+}
+const loadActivity = async () => {
+  const v = (await chrome.storage.session.get(ACTIVITY_KEY))[ACTIVITY_KEY];
+  renderActivity(Array.isArray(v) ? (v as StoredActivity[]) : []);
+};
+chrome.storage.session.onChanged.addListener((changes) => {
+  const c = changes[ACTIVITY_KEY];
+  if (c) renderActivity(Array.isArray(c.newValue) ? (c.newValue as StoredActivity[]) : []);
+});
+$("act-clear").addEventListener("click", () => void chrome.runtime.sendMessage({ target: SW_TARGET, op: "activityClear" }));
+void loadActivity();
+
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { void render(); void igStatus(false); } });
 void render();

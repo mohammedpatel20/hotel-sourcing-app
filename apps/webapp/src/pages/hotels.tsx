@@ -2,17 +2,23 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { HotelStatus } from "@hsa/shared/schemas";
 import { TOTAL_QUOTA } from "@hsa/shared/rules";
-import { useAuth } from "../lib/auth";
-import { listHotels, listProfiles } from "../lib/data";
+import { isAdmin, useAuth } from "../lib/auth";
+import { listHotels, listProfiles, RUN_STEPS, runStepOnHotels, stepBlocker, type RunStep } from "../lib/data";
 import { igHandle, usd } from "../lib/format";
 import { useResource } from "../lib/use-resource";
 import { ImportDialog } from "../components/import-dialog";
 import { StatusBadge, VerdictBadge } from "../components/badges";
-import { Badge, cn, ErrorText, Input, Select } from "../components/ui";
+import { Badge, Button, cn, ErrorText, Input, Select } from "../components/ui";
+import { useToast } from "../components/toast";
 
 export function HotelsPage() {
-  const { session } = useAuth();
+  const { session, profile } = useAuth();
   const uid = session!.user.id;
+  const admin = isAdmin(profile);
+  const toast = useToast();
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [step, setStep] = useState<RunStep>("find_account");
+  const [running, setRunning] = useState(false);
   const navigate = useNavigate();
   const [scope, setScope] = useState<"mine" | "all">("mine");
   const [q, setQ] = useState("");
@@ -26,6 +32,26 @@ export function HotelsPage() {
   const ownerName = useMemo(() => new Map((profiles.data ?? []).map((p) => [p.user_id, p.display_name ?? p.user_id.slice(0, 8)])), [profiles.data]);
   const rows = data ?? [];
   const totalCost = rows.reduce((s, h) => s + h.cost_usd, 0);
+  const picked = rows.filter((h) => selected.has(h.id));
+  const runnable = picked.filter((h) => !stepBlocker(h, step) && (admin || h.owner_id === uid));
+  const reassigning = runnable.filter((h) => h.owner_id !== uid).length;
+  const allPicked = rows.length > 0 && rows.every((h) => selected.has(h.id));
+  const toggle = (id: string) => setSelected((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const toggleAll = () => setSelected(allPicked ? new Set() : new Set(rows.map((h) => h.id)));
+
+  const onRun = async () => {
+    if (reassigning && !window.confirm(`${reassigning} of these hotel(s) are not assigned to you. Assign them to you so this browser can process them?`)) return;
+    setRunning(true);
+    try {
+      const r = await runStepOnHotels(picked, step, uid, admin);
+      if (r.queued) toast.success(`Queued "${RUN_STEPS.find((x) => x.id === step)!.label}" for ${r.queued} hotel(s). Watch progress in the bar below or on Jobs.`);
+      if (r.skipped.length) toast.error(`Skipped ${r.skipped.length}: ${r.skipped.slice(0, 4).join("; ")}${r.skipped.length > 4 ? "…" : ""}`);
+      setSelected(new Set());
+      await reload();
+    } finally {
+      setRunning(false);
+    }
+  };
 
   return (
     <div className="space-y-2">
@@ -54,12 +80,31 @@ export function HotelsPage() {
         <div className="ml-auto"><ImportDialog onDone={() => void reload()} /></div>
       </div>
 
+      {picked.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs" data-testid="run-bar">
+          <span className="font-medium">{picked.length} selected</span>
+          <Select aria-label="Step to run" className="w-80" value={step} onChange={(e) => setStep(e.target.value as RunStep)} data-testid="run-step">
+            {RUN_STEPS.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+          </Select>
+          <Button size="sm" data-testid="run-go" disabled={running || runnable.length === 0} onClick={() => void onRun()}>
+            {running ? "Queuing…" : `Run on ${runnable.length} hotel${runnable.length === 1 ? "" : "s"}`}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
+          <span className="text-slate-600">
+            {RUN_STEPS.find((x) => x.id === step)!.hint}
+            {picked.length > runnable.length && ` ${picked.length - runnable.length} can't run this step (busy, no Instagram account, nothing approved${admin ? "" : ", or not yours"}).`}
+            {reassigning > 0 && ` ${reassigning} will be assigned to you.`}
+          </span>
+        </div>
+      )}
+
       {error && <ErrorText>Failed to load hotels: {error.message}</ErrorText>}
 
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
         <table className="w-full min-w-[820px] text-left text-xs">
           <thead className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
             <tr>
+              <th className="w-8 px-2.5 py-1.5"><input type="checkbox" aria-label="Select all" checked={allPicked} onChange={toggleAll} className="cursor-pointer" /></th>
               <th className="px-2.5 py-1.5">ID</th>
               <th className="px-2.5 py-1.5">Name</th>
               <th className="px-2.5 py-1.5">IG</th>
@@ -81,6 +126,9 @@ export function HotelsPage() {
                 onKeyDown={(e) => e.key === "Enter" && navigate(`/hotels/${h.id}`)}
                 className="cursor-pointer border-b border-slate-100 last:border-0 hover:bg-slate-50"
               >
+                <td className="px-2.5 py-1.5" onClick={(e) => e.stopPropagation()}>
+                  <input type="checkbox" aria-label={`Select ${h.portal_id}`} data-testid="hotel-select" checked={selected.has(h.id)} onChange={() => toggle(h.id)} className="cursor-pointer" />
+                </td>
                 <td className="px-2.5 py-1.5 font-mono">{h.portal_id}</td>
                 <td className="px-2.5 py-1.5">
                   <Link to={`/hotels/${h.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{h.name}</Link>
@@ -106,9 +154,9 @@ export function HotelsPage() {
               </tr>
             ))}
             {!loading && rows.length === 0 && (
-              <tr><td colSpan={9} className="px-2.5 py-6 text-center text-slate-500" data-testid="hotels-empty">No hotels{scope === "mine" ? " assigned to you" : ""}. Import some to start.</td></tr>
+              <tr><td colSpan={10} className="px-2.5 py-6 text-center text-slate-500" data-testid="hotels-empty">No hotels{scope === "mine" ? " assigned to you" : ""}. Import some to start.</td></tr>
             )}
-            {loading && !data && <tr><td colSpan={9} className="px-2.5 py-6 text-center text-slate-400">Loading...</td></tr>}
+            {loading && !data && <tr><td colSpan={10} className="px-2.5 py-6 text-center text-slate-400">Loading...</td></tr>}
           </tbody>
         </table>
       </div>

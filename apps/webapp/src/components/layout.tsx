@@ -7,6 +7,7 @@ import { startPipeline, stopPipeline, useUiPipelineStatus } from "../lib/pipelin
 import { createLogger } from "../lib/log";
 import { useToast } from "./toast";
 import { Badge, Button, cn } from "./ui";
+import { ActivityPanel, useActivity } from "./activity-panel";
 
 const log = createLogger("layout");
 
@@ -50,12 +51,12 @@ function Banners() {
   const ext = useExtension();
   const items: { tone: "red" | "amber" | "blue"; text: string; action?: { label: string; href?: string; onClick?: () => void } }[] = [];
   if (ext.appTooOld) items.push({ tone: "red", text: "This web app version is too old. Reload the page (Cmd/Ctrl+Shift+R)." });
-  if (ext.state === "missing") items.push({ tone: "red", text: "Extension not detected. Install the extension (load unpacked) to process hotels and play clips.", action: ext.meta?.ext_download_url ? { label: "Download", href: ext.meta.ext_download_url } : undefined });
+  if (ext.state === "missing") items.push({ tone: "red", text: "Extension not detected. Install the extension (load unpacked) to process hotels and play clips.", action: ext.meta?.ext_download_url ? { label: "Download", href: ext.meta.ext_download_url } : { label: "Check again", onClick: () => void ext.refresh() } });
   if (ext.state === "error") items.push({ tone: "red", text: `Extension error: ${ext.error}` });
   if (ext.tooOld) items.push({ tone: "red", text: `Extension ${ext.hello?.extVersion} is too old (minimum ${ext.meta?.min_ext_version ?? "?"}). Update it before processing.`, action: ext.meta?.ext_download_url ? { label: "Download update", href: ext.meta.ext_download_url } : undefined });
   else if (ext.updateAvailable) items.push({ tone: "blue", text: `Extension update available: ${ext.meta?.latest_ext_version} (you have ${ext.hello?.extVersion}).`, action: ext.meta?.ext_download_url ? { label: "Download", href: ext.meta.ext_download_url } : undefined });
-  if (ext.hello && !ext.hello.folderReady) items.push({ tone: "amber", text: "No working folder chosen in the extension.", action: { label: "Open extension settings", onClick: () => void ext.openSettings() } });
-  if (ext.hello && ext.hello.igLoggedIn === false) items.push({ tone: "amber", text: "Not logged into Instagram in this Chrome. Instagram jobs are paused until you log in." });
+  if (ext.hello && !ext.hello.folderReady) items.push({ tone: "amber", text: "No working folder chosen in the extension.", action: { label: "Open extension panel", onClick: () => void ext.openSettings() } });
+  if (ext.hello && ext.hello.igLoggedIn === false) items.push({ tone: "amber", text: "Not logged into Instagram in this Chrome. Instagram jobs are paused until you log in.", action: { label: "Open extension panel", onClick: () => void ext.openSettings() } });
   if (ext.hello && !ext.hello.webcodecsH264) items.push({ tone: "red", text: "This Chrome cannot encode H.264 (WebCodecs). Clip cutting will fail on this machine." });
   if (!items.length) return null;
   const toneCls = { red: "border-rose-200 bg-rose-50 text-rose-900", amber: "border-amber-200 bg-amber-50 text-amber-900", blue: "border-blue-200 bg-blue-50 text-blue-900" };
@@ -65,8 +66,8 @@ function Banners() {
         <div key={b.text} className={cn("flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs", toneCls[b.tone])} role="status">
           <span>{b.text}</span>
           {b.action && (b.action.href
-            ? <a href={b.action.href} target="_blank" rel="noreferrer" className="ml-auto font-medium underline">{b.action.label}</a>
-            : <button type="button" className="ml-auto cursor-pointer font-medium underline" onClick={b.action.onClick}>{b.action.label}</button>)}
+            ? <a href={b.action.href} target="_blank" rel="noreferrer" className="ml-auto shrink-0 cursor-pointer rounded-md border border-current bg-white/60 px-2.5 py-0.5 font-medium no-underline hover:bg-white">{b.action.label}</a>
+            : <button type="button" className="ml-auto shrink-0 cursor-pointer rounded-md border border-current bg-white/60 px-2.5 py-0.5 font-medium no-underline hover:bg-white" onClick={b.action.onClick}>{b.action.label}</button>)}
         </div>
       ))}
     </div>
@@ -79,6 +80,10 @@ function StatusBar() {
   const toast = useToast();
   const status = useUiPipelineStatus();
   const [busy, setBusy] = useState(false);
+  const [showActivity, setShowActivity] = useState(false);
+  const activity = useActivity();
+  const last = activity[activity.length - 1];
+  const problems = activity.filter((e) => e.level === "error").length;
   const blocked = ext.state !== "ok" || ext.tooOld || ext.appTooOld;
 
   async function toggle() {
@@ -96,6 +101,8 @@ function StatusBar() {
   }
 
   return (
+    <>
+    {showActivity && <ActivityPanel onClose={() => setShowActivity(false)} />}
     <div
       data-testid="status-bar"
       data-running={status.running ? "true" : "false"}
@@ -112,6 +119,21 @@ function StatusBar() {
           <span>{blocked ? "Processing unavailable (see banner above)" : "Processing stopped"}</span>
         )}
         {status.running && <span className="opacity-80" data-testid="pipeline-counts">done {status.counts.done} · failed {status.counts.failed}</span>}
+        {last && (
+          <span className="min-w-0 flex-1 truncate opacity-80" title={`${last.msg} ${last.detail}`} data-testid="activity-last">
+            Last: {last.msg}
+          </span>
+        )}
+        <Button
+          size="sm"
+          variant="outline"
+          className="text-slate-900"
+          data-testid="activity-toggle"
+          aria-expanded={showActivity}
+          onClick={() => setShowActivity((v) => !v)}
+        >
+          Activity{problems ? ` (${problems} error${problems === 1 ? "" : "s"})` : ""}
+        </Button>
         <span className="ml-auto text-[11px] opacity-80">{ext.mode === "mock" ? "mock extension" : ext.hello ? `ext ${ext.hello.extVersion}` : ""}</span>
         <Button
           size="sm"
@@ -125,6 +147,7 @@ function StatusBar() {
         </Button>
       </div>
     </div>
+    </>
   );
 }
 

@@ -2,6 +2,8 @@
 import type { BridgeError, BridgeRequest, BridgeResult } from "@hsa/ig-bridge";
 
 export const OFFSCREEN_TARGET = "hsa-offscreen";
+/** Settings panel -> service worker. */
+export const SW_TARGET = "hsa-sw";
 
 export type OffscreenKind = "ig.coverSheet" | "reel.inspect" | "clip.cut" | "clip.read" | "hotel.export" | "hotel.cleanupRaw";
 

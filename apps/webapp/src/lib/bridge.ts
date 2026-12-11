@@ -13,7 +13,7 @@ export interface Bridge {
 export class BridgeUnavailableError extends Error {}
 
 /** Extension ID is fixed by the manifest `key` (see apps/extension). Override with VITE_EXTENSION_ID. */
-export const EXTENSION_ID: string = import.meta.env.VITE_EXTENSION_ID ?? "";
+export const EXTENSION_ID: string = import.meta.env.VITE_EXTENSION_ID || "fohmobnmgijkpiplkbppnbhgdpdncook";
 export const APP_VERSION: string = import.meta.env.VITE_APP_VERSION ?? "0.1.0";
 export { PROTOCOL_VERSION };
 

@@ -9,12 +9,12 @@ Extension ID (fixed by the manifest `key`): **`fohmobnmgijkpiplkbppnbhgdpdncook`
 2. Chrome -> `chrome://extensions` -> turn on **Developer mode** (top right).
 3. **Load unpacked** -> select the folder that contains `manifest.json` (`dist/`).
 4. Check the card shows ID `fohmobnmgijkpiplkbppnbhgdpdncook`. If the ID differs, the build lost its `key`; rebuild from the repo.
-5. Pin it if you like; clicking the icon opens its settings.
+5. Pin it if you like; clicking the icon opens its settings in Chrome's **side panel** (right side). The web app's "Open extension panel" buttons open the same panel (or a settings tab if Chrome refuses).
 
 ## Set up
 1. **Pick a folder**: extension settings (icon, or the web app's "Open extension settings") -> **Choose folder** -> pick or create e.g. `Documents/HotelSourcing`. When Chrome asks, choose **Allow on every visit** so access survives restarts. If the status later says "access needs re-granting", press **Re-grant access**.
    Layout inside it: `raw/{hotelId}/{code}.mp4` (temporary, deleted after export), `clips/{hotelId}/{clipId}_v{n}.mp4`, `export/{HotelID} - {HotelName}/` (final files + `submission.csv`).
-2. **Log into Instagram** at https://www.instagram.com/ in the same Chrome profile, with your own account. The extension opens one pinned background Instagram tab when the web app needs it; leave it open. It works at human pace (3–6 s between page actions). If Instagram shows a checkpoint/captcha, solve it in that tab; the web app pauses Instagram jobs for 3 h on a challenge or rate limit.
+2. **Log into Instagram**: in the panel press **Open Instagram to log in** (opens/brings up the extension's pinned Instagram tab), log in with your own account, and the panel turns to **✓ Logged in** within a few seconds. **Check login** re-checks any time. The extension opens one pinned background Instagram tab when the web app needs it; leave it open. It works at human pace (3–6 s between page actions). If Instagram shows a checkpoint/captcha, solve it in that tab; the web app pauses Instagram jobs for 3 h on a challenge or rate limit.
 3. **Client Portal (optional)**: in settings enter the portal's URL (https) and **Save**; Chrome asks to allow that one site. To import: open the portal's hotel list in a tab, then use "Import from Client Portal" in the web app.
 4. Open the web app; Settings should show the extension as connected, folder ready, Instagram logged in.
 
@@ -32,6 +32,7 @@ Unpacked extensions don't auto-update. When the web app shows "extension update 
 |---|---|
 | `scripting` | Run the Instagram/portal read functions inside the Instagram tab and the open Client Portal tab (same-origin JSON requests with your session; DOM fallback). |
 | `offscreen` | Offscreen document that runs WebCodecs decode/encode (mediabunny) and holds the folder handle; service workers can't do either. |
+| `sidePanel` | Show the settings in Chrome's side panel instead of a separate page. |
 | `storage` | Remember the Instagram tab id and login state for the session (`storage.session`) and the Client Portal origin (`storage.local`). |
 | host `https://www.instagram.com/*` | Inject into the Instagram tab and read its URL/state. |
 | host `https://*.cdninstagram.com/*`, `https://*.fbcdn.net/*` | Download reel mp4s and cover images from Instagram's CDN straight into your folder (no CORS proxy). |

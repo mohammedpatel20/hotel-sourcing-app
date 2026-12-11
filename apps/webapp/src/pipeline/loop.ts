@@ -154,9 +154,19 @@ export class PipelineRunner {
     else if (state === "error") message = this.lastError;
     return { state, message, current: this.current, counts: { ...this.counts }, readiness, igReason: this.ig.reason, lastError: this.lastError };
   }
+  private lastStateKey = "";
   private changed() {
-    this.d.onChange?.(this.snapshot());
+    const snap = this.snapshot();
+    // Activity feed: say when processing becomes blocked / unblocked and why.
+    const key = `${snap.state}|${snap.message ?? ""}`;
+    if (key !== this.lastStateKey) {
+      this.lastStateKey = key;
+      if (snap.state === "running") this.log.info("ready: looking for queued jobs on your hotels");
+      else this.log.warn({ state: snap.state }, `waiting: ${snap.message ?? snap.state}`);
+    }
+    this.d.onChange?.(snap);
   }
+  private idleLogged = false;
 
   /** hello -> readiness (extension, folder, IG login). */
   async hello(): Promise<void> {
@@ -219,7 +229,11 @@ export class PipelineRunner {
       this.lastError = null;
       this.changed();
     }
-    if (!data) return types.includes("download_reel") ? this.materialize() : false;
+    if (!data) {
+      if (!this.idleLogged) { this.idleLogged = true; this.log.info("no queued jobs for your hotels right now (use Run on the Hotels page)"); }
+      return types.includes("download_reel") ? this.materialize() : false;
+    }
+    this.idleLogged = false;
     await this.runJob(data as JobRowLite);
     return true;
   }

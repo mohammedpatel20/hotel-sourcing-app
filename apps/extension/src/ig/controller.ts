@@ -117,10 +117,35 @@ export async function probeLoggedIn(): Promise<boolean | null> {
   } catch { return cachedLoggedIn(); }
 }
 
+/** Settings panel: current Instagram login state. `open` = open the pinned background tab if it is missing. */
+export async function igLoginStatus(open: boolean): Promise<{ loggedIn: boolean | null; challenge: boolean }> {
+  const id = open ? await ensureTab() : await existingTab();
+  if (id === null) return { loggedIn: await cachedLoggedIn(), challenge: false };
+  const s = await exec(id, pageSessionState, []);
+  const challenge = /^\/(challenge|checkpoint)\b/.test(s.path);
+  await setLoggedIn(challenge || s.loggedIn);
+  return { loggedIn: s.loggedIn, challenge };
+}
+
+/** Settings panel "Log in" button: bring the extension's Instagram tab to the front (creating it if needed). */
+export async function igShowTab(): Promise<void> {
+  let id = await existingTab();
+  if (id === null) {
+    const tab = await chrome.tabs.create({ url: `${IG_ORIGIN}/`, active: true, pinned: true });
+    if (tab.id === undefined) throw fail("IG_NO_TAB", "could not open an Instagram tab");
+    id = tab.id;
+    await chrome.storage.session.set({ [TAB_KEY]: id });
+  }
+  const t = await chrome.tabs.update(id, { active: true });
+  if (t?.windowId !== undefined) await chrome.windows.update(t.windowId, { focused: true });
+}
+
 async function igFetch(path: string, l: Logger, method: "GET" | "POST" = "GET", body: string | null = null): Promise<IgFetchResult> {
   const tabId = await ensureTab();
   await checkSession(tabId);
+  const t0 = performance.now();
   const r = await paced(`${method} ${path.split("?")[0]}`, () => exec(tabId, pageIgFetch, [path, method, body]), l);
+  l.info({ request: `${method} ${path.split("?")[0]}`, status: r.status, durationMs: since(t0) }, "instagram request");
   if (r.status === 0) throw fail("INTERNAL", `network error talking to instagram: ${r.text.slice(0, 200)}`, { retryable: true, retryAfterS: 60 });
   return r;
 }
@@ -139,18 +164,38 @@ async function navigate(url: string, l: Logger): Promise<number> {
 const tripOnBreaker = (e: unknown) => e instanceof BridgeFailure && (e.code === "IG_CHALLENGE" || e.code === "IG_RATE_LIMITED" || e.code === "IG_LOGGED_OUT" || e.code === "IG_NOT_FOUND");
 
 // ---------- kinds ----------
+/** Search endpoints, newest first. Instagram retires these from time to time (topsearch now 404s for many accounts). */
+export const SEARCH_PATHS: ((q: string) => string)[] = [
+  (q) => `/api/v1/web/search/topsearch/?context=blended&query=${q}&include_reel=true`,
+  (q) => `/api/v1/fbsearch/web/top_serp/?enable_metadata=true&query=${q}`,
+  (q) => `/api/v1/users/search/?q=${q}&count=30`,
+  (q) => `/web/search/topsearch/?context=blended&query=${q}`,
+];
+/** Session-level failures stop the search; a 404 / unexpected shape just means "try the next endpoint". */
+const sessionFailure = (e: unknown) => e instanceof BridgeFailure && (e.code === "IG_CHALLENGE" || e.code === "IG_RATE_LIMITED" || e.code === "IG_LOGGED_OUT");
+
 export async function igSearch(query: string): Promise<BridgeResult<"ig.search">> {
   const l = log.child({ kind: "ig.search" });
   const q = encodeURIComponent(query);
-  const r = await igFetch(`/api/v1/web/search/topsearch/?context=blended&query=${q}&include_reel=true`, l);
-  try {
-    return { candidates: parseTopsearch(igJson(r)) };
-  } catch (e) {
-    if (tripOnBreaker(e)) throw e;
-    l.warn({ err: e }, "topsearch parse failed, trying legacy endpoint");
-    const r2 = await igFetch(`/web/search/topsearch/?context=blended&query=${q}`, l);
-    return { candidates: parseTopsearch(igJson(r2)) };
+  const tried: string[] = [];
+  let allNotFound = true;
+  for (const path of SEARCH_PATHS) {
+    const endpoint = path("").split("?")[0]!;
+    try {
+      const r = await igFetch(path(q), l);
+      const candidates = parseTopsearch(igJson(r));
+      if (tried.length) l.info({ endpoint, tried }, "search worked on a fallback endpoint");
+      return { candidates };
+    } catch (e) {
+      if (sessionFailure(e)) throw e;
+      const code = e instanceof BridgeFailure ? e.code : "ERROR";
+      if (code !== "IG_NOT_FOUND") allNotFound = false;
+      tried.push(`${endpoint} -> ${e instanceof Error ? e.message : String(e)}`.slice(0, 160));
+      l.warn({ err: e, endpoint }, "search endpoint failed, trying the next one");
+    }
   }
+  // Retryable: a broken search endpoint is not the hotel's fault, and Instagram may serve it again later.
+  throw fail(allNotFound ? "IG_NOT_FOUND" : "PARSE_FAILED", `no instagram search endpoint worked: ${tried.join(" | ")}`, { retryable: true, retryAfterS: 600 });
 }
 
 const userIds = new Map<string, string>();

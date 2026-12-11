@@ -129,6 +129,46 @@ export async function retryJob(j: WebJob): Promise<void> {
   check(await supabase.rpc("web_enqueue_job", { p_type: j.type, p_payload: j.payload, p_dedupe_key: null, p_not_before: null }));
 }
 
+// ---------------- manual steps (Hotels page "Run") ----------------
+export type RunStep = "find_account" | "list_reels" | "scout_reels" | "export_hotel";
+export const RUN_STEPS: { id: RunStep; label: string; hint: string }[] = [
+  { id: "find_account", label: "Full run: find Instagram, then reels and clips", hint: "Finds the account (skipped if already known) and continues through listing, scouting and cutting." },
+  { id: "list_reels", label: "Re-list reels from Instagram", hint: "Needs a known Instagram account. Then scouts and cuts." },
+  { id: "scout_reels", label: "Re-scout reels (pick clips again)", hint: "Uses reels already listed. Then downloads and cuts." },
+  { id: "export_hotel", label: "Export approved clips", hint: "Writes approved clips + submission.csv into your folder." },
+];
+
+/** Why `step` cannot run on `h` (null = it can). */
+export function stepBlocker(h: HotelListItem, step: RunStep): string | null {
+  if (h.active_jobs > 0) return "already has active jobs";
+  if ((step === "list_reels" || step === "scout_reels") && !h.ig_handle) return "no Instagram account yet";
+  if (step === "export_hotel" && h.clips_approved === 0) return "no approved clips";
+  return null;
+}
+
+/**
+ * Queue `step` for each hotel. The processor only claims jobs for hotels you own, so hotels owned by someone else
+ * (or nobody) are first assigned to you (admin only). Returns per-outcome counts and the reasons for skips.
+ */
+export async function runStepOnHotels(hotels: HotelListItem[], step: RunStep, me: string, admin: boolean): Promise<{ queued: number; skipped: string[] }> {
+  let queued = 0;
+  const skipped: string[] = [];
+  for (const h of hotels) {
+    const why = stepBlocker(h, step) ?? (h.owner_id !== me && !admin ? "owned by someone else" : null);
+    if (why) { skipped.push(`${h.portal_id}: ${why}`); continue; }
+    try {
+      if (h.owner_id !== me) await assignHotel(h.id, me);
+      const payload = step === "list_reels" ? { hotelId: h.id, handle: h.ig_handle, limit: 60 } : { hotelId: h.id };
+      check(await supabase.rpc("web_enqueue_job", { p_type: step, p_payload: payload, p_dedupe_key: null, p_not_before: null }));
+      queued++;
+    } catch (e) {
+      skipped.push(`${h.portal_id}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  log.info({ step, queued, skipped: skipped.length }, "manual step queued");
+  return { queued, skipped };
+}
+
 // ---------------- team ----------------
 export async function listProfiles(): Promise<Profile[]> {
   return check(await supabase.from("profiles").select("*").order("created_at")) as Profile[];

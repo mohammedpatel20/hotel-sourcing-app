@@ -20,8 +20,8 @@ export default defineConfig({
   outputDir: "./test-results",
   use: { trace: "retain-on-failure" },
   projects: [
-    { name: "chrome", testIgnore: /extension\.spec\.ts/, use: { ...desktop, channel: "chrome", headless: true, baseURL: "http://localhost:3200" } },
-    { name: "extension", testMatch: /extension\.spec\.ts/, use: { ...desktop, baseURL: "http://localhost:3201" } },
+    { name: "chrome", testIgnore: /extension(-visibility)?\.spec\.ts/, use: { ...desktop, channel: "chrome", headless: true, baseURL: "http://localhost:3200" } },
+    { name: "extension", testMatch: /extension(-visibility)?\.spec\.ts/, use: { ...desktop, baseURL: "http://localhost:3201" } },
   ],
   webServer: [
     {

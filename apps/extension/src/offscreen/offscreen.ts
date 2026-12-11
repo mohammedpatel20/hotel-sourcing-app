@@ -1,5 +1,6 @@
 // Offscreen document: media engine (@hsa/media-web, WebCodecs) + local folder I/O.
 // Receives OffscreenMessage from the service worker only (offscreen documents get chrome.runtime only).
+import { forwardActivity } from "../lib/activity";
 import { paths, type BridgeRequest, type BridgeResult } from "@hsa/ig-bridge";
 import {
   contactSheet, cut, grabFrames, inspectSheet, localChecks, probe, setMediabunnyWorkerUrl, sha256, specCheck, supportsH264Encode,
@@ -224,4 +225,5 @@ chrome.runtime.onMessage.addListener((msg: OffscreenMessage, sender, sendRespons
     });
   return true;
 });
+forwardActivity("offscreen");
 log.info("offscreen ready");

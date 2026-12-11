@@ -60,6 +60,12 @@ describe("search", () => {
   it("missing users array is PARSE_FAILED", () => {
     expect(codeOf(() => parseTopsearch({ status: "ok" }))).toBe("PARSE_FAILED");
   });
+
+  it("parses the flat users/search shape too", () => {
+    const c = parseTopsearch({ users: [{ username: "hotel_one", full_name: "Hotel One", is_private: false, follower_count: 1200 }, { pk: 1 }] });
+    expect(c.map((x) => x.username)).toEqual(["hotel_one"]);
+    expect(c[0]!.followers).toBe(1200);
+  });
 });
 
 describe("profile", () => {
