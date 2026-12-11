@@ -21,6 +21,9 @@ describe("classifyIgResponse / igJson", () => {
     expect(classifyIgResponse({ status: 429, url: "https://www.instagram.com/api/v1/x/", text: "" })?.code).toBe("IG_RATE_LIMITED");
     expect(classifyIgResponse({ status: 200, url: "https://www.instagram.com/accounts/login/?next=%2Fapi", text: "<html>" })?.code).toBe("IG_LOGGED_OUT");
     expect(classifyIgResponse({ status: 200, url: "https://www.instagram.com/challenge/action/AXG/", text: "<html>" })?.code).toBe("IG_CHALLENGE");
+    // logged-out session: Instagram answers API calls with 404 + its not-logged-in page (seen live 2026-12-11)
+    expect(classifyIgResponse({ status: 404, url: "https://www.instagram.com/api/v1/users/web_profile_info/", text: '<!DOCTYPE html> <html lang="None" class="no-js not-logged-in "> <head>' })?.code).toBe("IG_LOGGED_OUT");
+    expect(classifyIgResponse({ status: 404, url: "https://www.instagram.com/api/v1/x/", text: "<!DOCTYPE html><html class=\"_9dls\">" })?.code).toBe("IG_NOT_FOUND");
     expect(classifyIgResponse({ status: 400, url: "https://www.instagram.com/api/v1/x/", text: '{"message":"challenge_required","challenge":{"url":"/challenge/"},"status":"fail"}' })?.code).toBe("IG_CHALLENGE");
     expect(classifyIgResponse({ status: 400, url: "https://www.instagram.com/api/v1/x/", text: '{"message":"Please wait a few minutes before you try again.","status":"fail"}' })?.code).toBe("IG_RATE_LIMITED");
     expect(classifyIgResponse({ status: 401, url: "https://www.instagram.com/api/v1/x/", text: '{"message":"login_required"}' })?.code).toBe("IG_LOGGED_OUT");

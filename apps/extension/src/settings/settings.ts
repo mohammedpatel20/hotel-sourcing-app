@@ -74,7 +74,7 @@ $("portal-form").addEventListener("submit", async (ev) => {
 });
 
 // ---------- Instagram login status ----------
-type IgStatus = { loggedIn: boolean | null; challenge: boolean };
+type IgStatus = { loggedIn: boolean | null; challenge: boolean; verified?: boolean; detail?: string };
 let igPoll: ReturnType<typeof setInterval> | null = null;
 
 function showIg(st: IgStatus | null, err?: string) {
@@ -83,7 +83,13 @@ function showIg(st: IgStatus | null, err?: string) {
   if (err) { el.textContent = `could not check (${err})`; el.classList.add("warn"); return; }
   if (!st || st.loggedIn === null) { el.textContent = "unknown, press Check login"; el.classList.add("warn"); return; }
   if (st.challenge) { el.textContent = "Instagram wants a security check: solve it in the Instagram tab"; el.classList.add("warn"); return; }
-  el.textContent = st.loggedIn ? "✓ Logged in" : "✗ Not logged in";
+  if (st.loggedIn && st.verified === false) {
+    el.textContent = `Login cookie found, but Instagram did not accept the session: ${st.detail ?? "unknown"}. Log out and back in on Instagram.`;
+    el.classList.add("warn");
+    $<HTMLButtonElement>("ig-login").textContent = "Show Instagram tab";
+    return;
+  }
+  el.textContent = st.loggedIn ? (st.verified ? "✓ Logged in (checked with Instagram)" : "✓ Logged in (press Check login to verify with Instagram)") : st.detail ? `✗ Not logged in: ${st.detail}` : "✗ Not logged in";
   el.classList.add(st.loggedIn ? "ok" : "bad");
   $<HTMLButtonElement>("ig-login").textContent = st.loggedIn ? "Show Instagram tab" : "Open Instagram to log in";
   if (st.loggedIn && !st.challenge && igPoll) { clearInterval(igPoll); igPoll = null; }
@@ -143,6 +149,7 @@ chrome.storage.session.onChanged.addListener((changes) => {
 });
 $("act-clear").addEventListener("click", () => void chrome.runtime.sendMessage({ target: SW_TARGET, op: "activityClear" }));
 void loadActivity();
+setInterval(() => void loadActivity(), 3000); // fallback if storage change events are missed
 
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { void render(); void igStatus(false); } });
 void render();

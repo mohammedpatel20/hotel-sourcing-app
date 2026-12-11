@@ -89,9 +89,9 @@ async function ensureTab(): Promise<number> {
   return tab.id;
 }
 
-async function exec<A extends unknown[], R>(tabId: number, func: (...args: A) => R | Promise<R>, args: A): Promise<R> {
+async function exec<A extends unknown[], R>(tabId: number, func: (...args: A) => R | Promise<R>, args: A, world: "ISOLATED" | "MAIN" = "ISOLATED"): Promise<R> {
   try {
-    const [res] = await chrome.scripting.executeScript({ target: { tabId }, func, args });
+    const [res] = await chrome.scripting.executeScript({ target: { tabId }, func, args, world });
     return res?.result as R;
   } catch (e) {
     throw fail("IG_NO_TAB", `script injection failed: ${(e as Error).message}`);
@@ -118,13 +118,27 @@ export async function probeLoggedIn(): Promise<boolean | null> {
 }
 
 /** Settings panel: current Instagram login state. `open` = open the pinned background tab if it is missing. */
-export async function igLoginStatus(open: boolean): Promise<{ loggedIn: boolean | null; challenge: boolean }> {
+export async function igLoginStatus(open: boolean): Promise<{ loggedIn: boolean | null; challenge: boolean; verified?: boolean; detail?: string }> {
   const id = open ? await ensureTab() : await existingTab();
   if (id === null) return { loggedIn: await cachedLoggedIn(), challenge: false };
   const s = await exec(id, pageSessionState, []);
   const challenge = /^\/(challenge|checkpoint)\b/.test(s.path);
-  await setLoggedIn(challenge || s.loggedIn);
-  return { loggedIn: s.loggedIn, challenge };
+  if (!open || challenge || !s.loggedIn) {
+    await setLoggedIn(challenge || s.loggedIn);
+    return { loggedIn: s.loggedIn, challenge };
+  }
+  // "Check login": one real API request, so a stale cookie without a working session is caught.
+  const r = await exec(id, pageIgFetch, ["/api/v1/users/web_profile_info/?username=instagram", "GET", null], "MAIN");
+  const failure = classifyIgResponse(r);
+  const verified = r.status === 200 && !failure;
+  log.info({ status: r.status, verified }, "instagram session check");
+  await setLoggedIn(verified || failure?.code !== "IG_LOGGED_OUT");
+  return {
+    loggedIn: verified ? true : failure?.code === "IG_LOGGED_OUT" ? false : s.loggedIn,
+    challenge: failure?.code === "IG_CHALLENGE",
+    verified,
+    ...(verified ? {} : { detail: `Instagram answered ${r.status}${failure ? ` (${failure.code})` : ""}` }),
+  };
 }
 
 /** Settings panel "Log in" button: bring the extension's Instagram tab to the front (creating it if needed). */
@@ -144,7 +158,8 @@ async function igFetch(path: string, l: Logger, method: "GET" | "POST" = "GET", 
   const tabId = await ensureTab();
   await checkSession(tabId);
   const t0 = performance.now();
-  const r = await paced(`${method} ${path.split("?")[0]}`, () => exec(tabId, pageIgFetch, [path, method, body]), l);
+  // MAIN world: the request is made exactly like the site's own client makes it.
+  const r = await paced(`${method} ${path.split("?")[0]}`, () => exec(tabId, pageIgFetch, [path, method, body], "MAIN"), l);
   l.info({ request: `${method} ${path.split("?")[0]}`, status: r.status, durationMs: since(t0) }, "instagram request");
   if (r.status === 0) throw fail("INTERNAL", `network error talking to instagram: ${r.text.slice(0, 200)}`, { retryable: true, retryAfterS: 60 });
   return r;

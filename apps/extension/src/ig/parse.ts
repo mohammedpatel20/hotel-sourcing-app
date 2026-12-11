@@ -30,7 +30,8 @@ export function classifyIgResponse(r: IgFetchResult): BridgeFailure | null {
   if (r.status === 429 || /please wait a few minutes|feedback_required|"spam":\s*true|rate.?limit/i.test(head)) {
     return fail("IG_RATE_LIMITED", `instagram rate limited (${r.status})`);
   }
-  if (r.status === 401 || /^\/accounts\/login/.test(path) || /login_required|"require_login":\s*true/.test(head)) {
+  // Instagram answers API calls from a session it does not accept with 404 + its logged-out HTML page.
+  if (r.status === 401 || /^\/accounts\/login/.test(path) || /login_required|"require_login":\s*true|class="[^"]*\bnot-logged-in\b/.test(head)) {
     return fail("IG_LOGGED_OUT", `instagram session not logged in (${r.status})`);
   }
   if (r.status === 404) return fail("IG_NOT_FOUND", "instagram returned 404");
