@@ -50,7 +50,7 @@ Version 1.1 | Owner: Mohammed Patel | Status: Ready to execute
 
 **Hotel verdict:** Go if at least 5 usable clips exist (Mo's rule), otherwise Skip. Not found if no official account.
 
-**Hard rejects (any one = reject or trim it out):** dark or night footage; heavy colour grading; on-screen text; logo intro/outro or end card; stacked or split frames; single static shot or photo slideshow; faces to camera or talking heads; swimwear; landscape or black bars; below 720p, blurry, screen recorded; brand ads or collabs; generic clip that could be any hotel; parties and events; fades or transitions; wrong hotel (chain account posting another property).
+**Hard rejects (any one = reject or trim it out):** see `packages/shared/src/rules.ts` `HARD_REJECTS` (updated Dec 2026 to the client's reviewer guidelines: faces/swimwear no longer rejected; talking to camera, shaky, time-lapse, amateur and flashy transitions are).
 
 **Allowed:** guests from behind or far away, hands and arms, staff out of focus, golden hour.
 

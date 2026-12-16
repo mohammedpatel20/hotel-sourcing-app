@@ -4,7 +4,7 @@
 // Hotels (portal ids T<time><rand><X>, removed afterwards with their storage objects):
 //   main     ig_hint hotelmi (repo fixture, 22 reels)  -> 7 pending clips; QC approve / needs_editing (-> revise v2) /
 //            reject (-> next reel -> v2) / approve rest -> export files + submission.csv row, status exported
-//   skip     4-reel listing                             -> verdict skip, status skipped, nothing downloaded
+//   skip     4 unusable reels                             -> verdict skip, status skipped, nothing downloaded
 //   unfilled 6-reel listing, FnB backup is landscape    -> 5 clips; approve 4, reject FnB -> backup auto-rejected inside
 //            inspect_and_cut -> slot_unfilled -> export after complete_job (P3.1a), status exported with 4 files
 // Run: pnpm test:pipeline (needs `supabase start`; ffmpeg on PATH). ~1-2 min.
@@ -140,7 +140,7 @@ beforeAll(async () => {
     if (!existsSync(src)) continue;
     for (const f of await readdir(src)) await symlink(join(src, f), join(fx, sub, f));
   }
-  await writeFile(join(fx, "ig", "e2e_skip_hotel.json"), JSON.stringify(listing("e2e_skip_hotel", codesFor("SK", ["Views", "Rooms", null, null]))));
+  await writeFile(join(fx, "ig", "e2e_skip_hotel.json"), JSON.stringify(listing("e2e_skip_hotel", codesFor("SK", [null, null, null, null]))));
   const [v, u, r, s, f1, f2] = codesFor("UF", ["Views", "Unique", "Rooms", "Surroundings", "FnB", "FnB"]);
   const [fnbGood, fnbBackup] = scoreOf(f1!) >= scoreOf(f2!) ? [f1!, f2!] : [f2!, f1!];
   landscapeCode = fnbBackup;

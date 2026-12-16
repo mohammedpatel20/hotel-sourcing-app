@@ -56,21 +56,20 @@ describe("allocate", () => {
     expect(a.ranked.filter((r) => r.category === "Unique").map((r) => r.id)).toEqual([a1.id, a2.id, a3.id]);
   });
 
-  it("verdict threshold: 5 usable = go, 4 usable = skip with no picks", () => {
-    const five = [reel("Views"), reel("Views"), reel("Views"), reel("Views"), reel("Views")];
-    const g = allocate(five);
+  it("verdict threshold: 1 usable = go, 0 usable = skip with no picks", () => {
+    const one = [reel("Views"), reel(null), reel(null)];
+    const g = allocate(one);
     expect(g.verdict).toBe("go");
-    expect(g.usable).toBe(5);
-    expect(g.coverage).toBe(0.3); // Views capped at 3
-    expect(g.picks).toHaveLength(3);
+    expect(g.usable).toBe(1);
+    expect(g.coverage).toBe(0.1);
+    expect(g.picks).toHaveLength(1);
 
-    const four = [reel("Views"), reel("Rooms"), reel("FnB"), reel("Amenities"), reel(null), reel(null)];
-    const s = allocate(four);
+    const none = [reel(null), reel(null)];
+    const s = allocate(none);
     expect(s.verdict).toBe("skip");
-    expect(s.usable).toBe(4);
+    expect(s.usable).toBe(0);
     expect(s.picks).toHaveLength(0);
-    expect(s.ranked.every((r) => !r.picked && r.slot === null)).toBe(true);
-    expect(s.coverage).toBe(0.4);
+    expect(s.coverage).toBe(0);
   });
 
   it("no redistribution: missing categories leave slots unfilled", () => {

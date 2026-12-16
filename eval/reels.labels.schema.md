@@ -13,9 +13,9 @@ One row per reel. Codes and labels only. Never commit videos or covers.
 | notes | string | Free text. Template rows carry `TODO_MO`; remove it once filled. |
 
 ## Reject slugs (hard-reject list)
-`dark` dark/night; `grading` heavy colour grading; `text` on-screen text; `logo` logo intro/outro/end card; `stacked` stacked/split frames; `static` single static shot or slideshow; `faces` faces to camera; `swimwear`; `landscape` landscape or black bars; `lowquality` below 720p, blurry, screen recorded; `ad` brand ads/collabs; `generic` could be any hotel; `party` parties/events; `fades` fades/transitions; `wronghotel` chain account posting another property.
+`dark` dark/night; `grading` heavy filters, colour grading or dull grey colour; `text` on-screen text, captions, offer/price text; `logo` logos, watermarks, creator handles, app buttons (a plain hotel logo at the very end is fine); `stacked` stacked/split frames, frame inside a frame; `static` photos, stills or slideshows; `faces` talking to camera, narration or voiceover; `landscape` landscape, cropped landscape or black bars; `lowquality` below 720p, blurry, soft upscale, screen recorded; `shaky` shaky handheld; `timelapse` time-lapse, fast-forward or 360; `amateur` amateur phone-grab look; `ad` product or person is the subject, not the hotel; `generic` could be any hotel, or not relevant; `party` parties/events as the subject; `fades` flashy or blurred transitions, or more than 5 cuts; `wronghotel` chain account posting another property.
 
 A reel with several faults lists all of them (`text;logo`). Label every fault you see, since recall is scored per slug.
 
 ## Template mix (40 rows)
-20 keep (spread across the 6 categories) and 20 rejects: text 4, logo 4, stacked 4, faces 4, dark 2, swimwear 1, static 1.
+20 keep (spread across the 6 categories) and 20 rejects: text 4, logo 4, stacked 4, faces 4, dark 2, shaky 1, static 1.

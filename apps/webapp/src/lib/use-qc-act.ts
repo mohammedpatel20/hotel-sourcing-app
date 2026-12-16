@@ -1,6 +1,6 @@
 // Shared QC action flow (hotel detail + review queue): validate remark, optimistic update, RPC, rollback on error.
 import { useCallback } from "react";
-import { HARD_REJECTS } from "@hsa/shared/rules";
+import { HARD_REJECTS, TARGET_RATING } from "@hsa/shared/rules";
 import type { QcAction } from "@hsa/shared/schemas";
 import { applyQcAction, ConflictError } from "./data";
 import { ACTION_LABEL, type Draft } from "./qc";
@@ -23,10 +23,15 @@ export function useQcAct(o: {
       const d = get(clip);
       const remark = d.remark.trim();
       const reasonLabel = HARD_REJECTS.find((r) => r.code === d.rejectCode)?.label ?? "";
-      const ok = action === "approve" || remark || (action === "reject" && d.rejectCode);
+      const lowApprove = action === "approve" && d.rating !== null && d.rating < TARGET_RATING;
+      const ok = (action === "approve" && !lowApprove) || remark || (action === "reject" && d.rejectCode);
       if (!ok) {
         patch(clip, { pending: action });
-        toast.error(`Remark required to ${ACTION_LABEL[action].toLowerCase()}`);
+        toast.error(
+          lowApprove
+            ? `Rated ${d.rating}: reviewers aim for ${TARGET_RATING}+. Add a remark to approve anyway`
+            : `Remark required to ${ACTION_LABEL[action].toLowerCase()}`,
+        );
         document.getElementById(`remark-${clip.id}`)?.focus();
         return;
       }

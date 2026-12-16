@@ -20,11 +20,13 @@ describe("allocate (quota)", () => {
     expect(a.picks.map((p) => p.category)).toEqual(["Views", "Views", "Views", "Unique", "Rooms", "FnB"]);
   });
 
-  it("skip below 5 usable reels: nothing picked", () => {
-    const a = allocate([r("a", "Views"), r("b", "Rooms"), r("c", "FnB"), r("d", "Amenities"), r("e", null)]);
-    expect(a.verdict).toBe("skip");
-    expect(a.picks).toEqual([]);
-    expect(a.ranked.every((x) => !x.picked && x.slot === null)).toBe(true);
-    expect(a.coverage).toBe(0.4);
+  it("go with a single usable reel; skip with none", () => {
+    const one = allocate([r("a", "Views"), r("e", null)]);
+    expect(one.verdict).toBe("go");
+    expect(one.picks.map((x) => x.id)).toEqual(["a"]);
+    const none = allocate([r("e", null, 0.1, ["dark"])]);
+    expect(none.verdict).toBe("skip");
+    expect(none.picks).toEqual([]);
+    expect(none.coverage).toBe(0);
   });
 });

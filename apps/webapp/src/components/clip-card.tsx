@@ -5,7 +5,7 @@
 // NOT_DOWNLOADED) clears local_name so the pipeline picks it up the same way.
 import { useEffect, useRef, type ReactNode } from "react";
 import type { QcAction } from "@hsa/shared/schemas";
-import { HARD_REJECTS } from "@hsa/shared/rules";
+import { HARD_REJECTS, RATING_SCALE } from "@hsa/shared/rules";
 import { ACTION_KEY, ACTION_LABEL, type Draft } from "../lib/qc";
 import { useClipUrl } from "../lib/clip-url";
 import { createLogger } from "../lib/log";
@@ -136,6 +136,7 @@ export function ClipCard({ clip, draft, igUrl, local, canQc, focused, large, onF
             type="button"
             disabled={disabled}
             aria-label={`Rate ${n}`}
+            title={`${n}: ${RATING_SCALE[n]}`}
             aria-pressed={draft.rating === n}
             data-testid={`rate-${n}`}
             onClick={(e) => {
@@ -151,6 +152,9 @@ export function ClipCard({ clip, draft, igUrl, local, canQc, focused, large, onF
           </button>
         ))}
       </div>
+      {draft.rating !== null && (
+        <p className="mt-0.5 text-[11px] text-slate-500" data-testid="rating-meaning">{draft.rating}: {RATING_SCALE[draft.rating]}</p>
+      )}
 
       <Textarea
         id={`remark-${clip.id}`}

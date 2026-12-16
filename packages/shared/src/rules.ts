@@ -27,8 +27,8 @@ export const QUOTA: Readonly<Record<CategorySlug, number>> = Object.fromEntries(
 
 export const TOTAL_QUOTA = CATEGORIES.reduce((n, c) => n + c.quota, 0); // 10
 
-/** Hotel verdict: go if usable reels >= this, else skip. */
-export const GO_THRESHOLD = 5;
+/** Hotel verdict: go if usable reels >= this, else skip. Pay is per accepted clip, so one good clip is worth sourcing. */
+export const GO_THRESHOLD = 1;
 
 export function categoryBySlug(slug: CategorySlug): CategoryDef {
   const c = CATEGORIES.find((x) => x.slug === slug);
@@ -36,22 +36,27 @@ export function categoryBySlug(slug: CategorySlug): CategoryDef {
   return c;
 }
 
-/** Reject reason codes (used by Scout `rejectReasons` and Inspector/Reviser `issues`). Order = data/rules.json. */
+/**
+ * Reject reason codes (used by Scout `rejectReasons` and Inspector/Reviser `issues`). Order = data/rules.json.
+ * Source: the client's reviewer guidelines and sourcer guide (Hotels lane), Dec 2026.
+ */
 export const HARD_REJECTS = [
   { code: "dark", label: "dark or night footage" },
-  { code: "grading", label: "heavy colour grading" },
-  { code: "text", label: "on-screen text" },
-  { code: "logo", label: "logo intro/outro or end card" },
-  { code: "split", label: "stacked or split frames" },
-  { code: "static", label: "single static shot or photo slideshow" },
-  { code: "faces", label: "faces to camera / talking heads" },
-  { code: "swimwear", label: "swimwear" },
-  { code: "landscape", label: "landscape or black bars" },
-  { code: "low_quality", label: "below 720p, blurry, screen recorded" },
-  { code: "ad", label: "brand ads or collabs" },
-  { code: "generic", label: "generic clip that could be any hotel" },
-  { code: "party", label: "parties and events" },
-  { code: "transition", label: "fades or transitions" },
+  { code: "grading", label: "heavy filters or colour grading, dull grey colour" },
+  { code: "text", label: "on-screen text, captions, offer or price text" },
+  { code: "logo", label: "logos, watermarks, creator handles or app buttons (a plain hotel logo at the very end is fine)" },
+  { code: "split", label: "stacked or split frames, frame inside a frame" },
+  { code: "static", label: "photos, stills or slideshows (not real video)" },
+  { code: "faces", label: "talking to camera, narration or voiceover" },
+  { code: "landscape", label: "landscape, landscape cropped to vertical, or black bars" },
+  { code: "low_quality", label: "below 720p, blurry, soft upscale or screen recorded" },
+  { code: "shaky", label: "shaky handheld footage" },
+  { code: "timelapse", label: "time-lapse, fast-forward or 360 video" },
+  { code: "amateur", label: "amateur phone-grab look, not aspirational" },
+  { code: "ad", label: "ads or sponsored posts where a product or person is the subject, not the hotel" },
+  { code: "generic", label: "generic or not relevant: could be any hotel, or not a useful shot of it" },
+  { code: "party", label: "parties and events as the subject" },
+  { code: "transition", label: "flashy or blurred transitions, or more than 5 cuts" },
   { code: "wrong_hotel", label: "wrong hotel (chain account posting another property)" },
 ] as const;
 export const REJECT_CODES = HARD_REJECTS.map((r) => r.code) as unknown as readonly [
@@ -60,11 +65,25 @@ export const REJECT_CODES = HARD_REJECTS.map((r) => r.code) as unknown as readon
 ];
 
 export const ALLOWED = [
-  "guests from behind or far away",
+  "people enjoying the hotel, while the property stays the main subject",
   "hands and arms",
-  "staff out of focus",
-  "golden hour",
+  "staff",
+  "golden hour and sunset",
+  "a plain hotel logo at the very end",
+  "a single steady shot of real video",
 ] as const;
+
+/** Reviewer rating scale (0-5). We store 1-5; a 0 is a reject. Aim for 4 and 5. */
+export const RATING_SCALE: Readonly<Record<number, string>> = {
+  0: "breaks a basic rule",
+  1: "meets the basics, quality too low",
+  2: "meets the basics, quality too low",
+  3: "amateur, may be usable",
+  4: "well shot, smooth, good light, shows the property properly",
+  5: "4 plus a person enjoying the hotel",
+};
+/** Lowest rating reviewers aim for. Approving below this asks for confirmation in QC. */
+export const TARGET_RATING = 4;
 
 export const OUTPUT_SPEC = {
   aspect: "9:16",

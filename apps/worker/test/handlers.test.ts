@@ -79,7 +79,7 @@ describe("scout_reels", () => {
     const picked = reels.filter((r) => r.picked);
     const enq = fake.rpcs.filter((r) => r.name === "enqueue_job");
     expect(enq).toHaveLength(picked.length);
-    if (usable >= 5) {
+    if (usable >= 1) {
       expect(h).toMatchObject({ verdict: "go", status: "sourcing" });
       expect(enq.every((e) => e.args.p_type === "download_reel" && e.args.p_payload.version === 1)).toBe(true);
       expect(picked.every((r) => r.pick_rank! >= 1)).toBe(true);
@@ -94,16 +94,16 @@ describe("scout_reels", () => {
     expect(reels.map((r) => r.scout_category)).toEqual(before);
   }, 60_000);
 
-  it("pre-scouted reels with < 5 usable -> skipped", async () => {
+  it("pre-scouted reels with no usable reel -> skipped", async () => {
     const h = hotel({ ig_handle: "x", ig_account_type: "hotel", status: "listing" });
     const now = new Date().toISOString();
     const reels = [
-      reel(h.id, 1, { scouted_at: now, scout_category: "Views", scout_score: 0.9 }),
+      reel(h.id, 1, { scouted_at: now, scout_category: null, scout_rejects: ["dark"] }),
       reel(h.id, 2, { scouted_at: now, scout_category: null, scout_rejects: ["text"] }),
     ];
     const fake = createFake({ hotels: [h], reels });
     await handleScoutReels(job("scout_reels", { hotelId: h.id }), fakeCtx(fake).ctx);
-    expect(h).toMatchObject({ verdict: "skip", status: "skipped", coverage: 0.1 });
+    expect(h).toMatchObject({ verdict: "skip", status: "skipped", coverage: 0 });
     expect(fake.rpcs).toHaveLength(0);
   });
 });
