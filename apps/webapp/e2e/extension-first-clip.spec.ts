@@ -136,5 +136,17 @@ test("add a hotel -> finished clip, with Instagram's endpoints broken and no fol
   await expect(app.getByTestId("import-result")).toContainText("Inserted 1");
   await app.keyboard.press("Escape");
   await expect(app.getByTestId("banners")).toContainText("You are logged out of Instagram", { timeout: 90_000 });
+  const row2 = app.getByTestId("hotel-row").filter({ hasText: `${RUN}F2` });
+  await expect(row2.getByTestId("next-step")).toHaveText("Log in to Instagram");
+  await expect(app.getByTestId("now")).toHaveText("Waiting for you to log in to Instagram.");
   await app.screenshot({ path: info.outputPath("5-logged-out.png") });
+
+  // Press the button, log in in that tab (here: the fake serves pages again): work continues by itself.
+  await row2.getByTestId("next-step").click();
+  await expect.poll(() => ctx.pages().some((p) => p.url().includes("/accounts/login/"))).toBe(true);
+  loggedOut = false;
+  await ctx.pages().find((p) => p.url().includes("/accounts/login/"))!.goto("https://www.instagram.com/");
+  await app.bringToFront();
+  await expect(app.getByTestId("banners")).not.toContainText("logged out", { timeout: 15_000 });
+  await expect(app.getByTestId("now")).toContainText(/(Looking for|Reading|Downloading|Checking).* · (Fake|Second) Hotel/, { timeout: 40_000 });
 });

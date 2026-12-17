@@ -156,6 +156,9 @@ export async function igShowTab(): Promise<void> {
     await chrome.storage.session.set({ [TAB_KEY]: id });
   }
   const t = await chrome.tabs.update(id, { active: true });
+  await waitComplete(id);
+  // Logged out: go to the login page. Instagram sends a session that does work straight back to the home page.
+  if (!(await exec(id, pageSessionState, [])).loggedIn) await chrome.tabs.update(id, { url: `${IG_ORIGIN}/accounts/login/` });
   if (t?.windowId !== undefined) await chrome.windows.update(t.windowId, { focused: true });
 }
 

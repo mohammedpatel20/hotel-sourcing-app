@@ -48,7 +48,7 @@ function Nav() {
 /** Only what needs the user, most important first; each with one thing to do. Nothing to fix = not shown. */
 function Banners() {
   const ext = useExtension();
-  const { status } = useEngine();
+  const { status, igLoggedOut } = useEngine();
   const h = ext.hello;
   const panel = (label: string) => ({ label, onClick: () => void ext.openSettings() });
   const items: { tone: "red" | "amber" | "gray"; text: string; action?: { label: string; href?: string; onClick?: () => void } }[] = [];
@@ -56,7 +56,7 @@ function Banners() {
   if (ext.state === "missing") items.push({ tone: "red", text: "The Chrome extension is not answering. Open chrome://extensions, make sure “Hotel Sourcing media engine” is on, press its ↻ button, then reload this page.", action: ext.meta?.ext_download_url ? { label: "Download extension", href: ext.meta.ext_download_url } : { label: "Check again", onClick: () => void ext.refresh() } });
   else if (ext.state === "error") items.push({ tone: "red", text: `The Chrome extension reported a problem: ${ext.error}`, action: { label: "Check again", onClick: () => void ext.refresh() } });
   else if (ext.tooOld) items.push({ tone: "red", text: `The Chrome extension is an old version (${h?.extVersion}). Open chrome://extensions, press ↻ on “Hotel Sourcing media engine”, then reload this page.`, ...(ext.meta?.ext_download_url ? { action: { label: "Download extension", href: ext.meta.ext_download_url } } : {}) });
-  if (h?.igLoggedIn === false) items.push({ tone: "amber", text: "You are logged out of Instagram. Log in to continue finding and downloading videos.", action: panel("Log in to Instagram") });
+  if (h && !ext.tooOld && igLoggedOut) items.push({ tone: "amber", text: "You are logged out of Instagram. Log in to continue finding and downloading videos.", action: { label: "Log in to Instagram", onClick: () => void ext.showInstagram() } });
   if (h && !ext.tooOld && !h.folderReady) items.push(h.folderName
     ? { tone: "amber", text: `Chrome disconnected your folder “${h.folderName}”. Work continues and no clips are lost: they are copied into the folder when you reconnect it.`, action: panel("Reconnect folder") }
     : { tone: "amber", text: "Choose the folder on your computer where finished clips are saved.", action: panel("Choose folder") });
@@ -84,7 +84,6 @@ const PAUSE_WHY: Record<string, string> = {
   rate_limited: "Instagram asked us to slow down",
   budget: "Today's safe Instagram limit is used up",
   no_tab: "The Instagram tab was closed",
-  logged_out: "You are logged out of Instagram",
 };
 
 function StatusBar() {
@@ -105,8 +104,8 @@ function StatusBar() {
   else if (status.otherTab) text = "Working in another tab of this browser.";
   else if (status.job) { dot = "animate-pulse bg-blue-600"; text = `${doing(status.job.type)}${hotel ? ` · ${hotel.name}` : ""}…`; }
   else if (status.state === "error") { dot = "bg-rose-500"; text = `Problem: ${status.message}. Trying again by itself.`; }
+  else if (engine.igLoggedOut) { dot = "bg-amber-500"; text = "Waiting for you to log in to Instagram."; }
   else if (status.igPausedUntil && Date.parse(status.igPausedUntil) > now) { dot = "bg-amber-500"; text = `${PAUSE_WHY[status.igReason ?? ""] ?? "Instagram work is paused for safety"}. Continues in ${countdown(status.igPausedUntil, now)}.`; }
-  else if (ext.hello?.igLoggedIn === false) { dot = "bg-amber-500"; text = "Waiting for you to log in to Instagram."; }
   else { dot = "bg-emerald-500"; text = "On. Nothing to do right now."; }
 
   async function toggle() {

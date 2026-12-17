@@ -12,7 +12,7 @@ import { Button, cn, Input } from "./ui";
 
 const toneText = { work: "text-blue-700", wait: "text-slate-600", you: "text-amber-800", done: "text-emerald-700", bad: "text-rose-700" } as const;
 const LABEL: Record<Exclude<NextAction, "account">, string> = {
-  start: "Start", run: "Start", retry: "Try now", folder: "Connect folder", review: "Review clips", export: "Export",
+  start: "Start", run: "Start", retry: "Try now", login: "Log in to Instagram", folder: "Connect folder", review: "Review clips", export: "Export",
 };
 
 export function Steps({ p }: { p: Progress }) {
@@ -84,7 +84,8 @@ export function NextStep({ hotelId, handle, p, reviewTo, onDone }: { hotelId: st
     if (action === "review") { if (reviewTo) navigate(reviewTo); return; }
     setBusy(true);
     try {
-      if (action === "folder") await ext.openSettings();
+      if (action === "login") await ext.showInstagram();
+      else if (action === "folder") await ext.openSettings();
       else {
         if (action === "run") await startHotel(hotelId);
         if (action === "retry" || action === "account") await runNow(hotelId);

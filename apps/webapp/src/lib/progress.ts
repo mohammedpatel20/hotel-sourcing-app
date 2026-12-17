@@ -5,7 +5,7 @@ import { countdown } from "./format";
 export interface OpenJob { hotel_id: string | null; type: string; status: JobStatus; not_before: string | null; error: string | null }
 export const STEPS = ["Find Instagram", "Get reels", "Download & cut", "Review", "Export"] as const;
 
-export type NextAction = "start" | "run" | "retry" | "account" | "folder" | "review" | "export";
+export type NextAction = "start" | "run" | "retry" | "account" | "login" | "folder" | "review" | "export";
 export interface Progress {
   /** index into STEPS of the current step; STEPS.length = finished */
   step: number;
@@ -55,9 +55,10 @@ const STEP_OF: Record<HotelStatus, number> = {
   new: 0, finding: 0, not_found: 0, listing: 1, scouting: 1, skipped: 1, sourcing: 2, reviewing: 3, no_usable_clips: 3, exporting: 4, exported: 5,
 };
 const STEP_OF_JOB: Partial<Record<string, number>> = { find_account: 0, list_reels: 1, scout_reels: 1, download_reel: 2, inspect_and_cut: 2, revise_clip: 2, export_hotel: 4 };
+const IG_JOBS = new Set(["find_account", "list_reels", "download_reel"]);
 const clips = (n: number) => `${n} clip${n === 1 ? "" : "s"}`;
 
-export function hotelProgress(h: HotelFacts, jobs: OpenJob[], env: { running: boolean; folderReady: boolean }, now = Date.now()): Progress {
+export function hotelProgress(h: HotelFacts, jobs: OpenJob[], env: { running: boolean; folderReady: boolean; igLoggedOut?: boolean }, now = Date.now()): Progress {
   const step = STEP_OF[h.status];
   const running = jobs.find((j) => j.status === "running");
   const queued = jobs.filter((j) => j.status === "queued");
@@ -69,6 +70,7 @@ export function hotelProgress(h: HotelFacts, jobs: OpenJob[], env: { running: bo
   if (h.clips_pending) return { step: 3, tone: "you", text: `${clips(h.clips_pending)} ready for you to review.`, action: "review" };
   if (queued.length) {
     if (!env.running) return { step, tone: "wait", text: "Ready. Press Start to continue.", action: "start" };
+    if (env.igLoggedOut && queued.some((j) => IG_JOBS.has(j.type))) return { step, tone: "you", text: "Log in to Instagram. Work then continues by itself.", action: "login" };
     const due = queued.map((j) => (j.not_before ? Date.parse(j.not_before) : 0));
     const next = Math.min(...due);
     if (next > now + 1000) {

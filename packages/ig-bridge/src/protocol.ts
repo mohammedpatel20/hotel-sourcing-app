@@ -75,6 +75,8 @@ export const BridgeRequest = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("hello"), appVersion: z.string() }),
   /** Opens the extension settings page (folder picker must run in an extension page). */
   z.object({ kind: z.literal("openSettings") }),
+  /** Brings the extension's Instagram tab to the front, on the login page when logged out. */
+  z.object({ kind: z.literal("ig.showTab") }),
   z.object({ kind: z.literal("ig.search"), query: z.string().min(1).max(120) }),
   z.object({ kind: z.literal("ig.profile"), username: Handle }),
   z.object({ kind: z.literal("ig.listReels"), username: Handle, limit: z.number().int().min(1).max(100) }),
@@ -140,6 +142,7 @@ export const ResultByKind = {
     webcodecsH264: z.boolean(),
   }),
   openSettings: z.object({ opened: z.boolean() }),
+  "ig.showTab": z.object({ opened: z.boolean() }),
   "ig.search": z.object({ candidates: z.array(IgCandidate) }),
   "ig.profile": z.object({ profile: IgCandidate.extend({ reelCount: z.number().int().nullable(), recentCaptions: z.array(z.string()) }) }),
   "ig.listReels": z.object({ reels: z.array(IgReel) }),
@@ -176,7 +179,7 @@ export const paths = {
 
 /** Timeouts the web app should use per kind (ms). */
 export const TIMEOUT_MS: Record<BridgeKind, number> = {
-  hello: 5_000, openSettings: 5_000,
+  hello: 5_000, openSettings: 5_000, "ig.showTab": 60_000,
   "ig.search": 150_000, "ig.profile": 120_000, "ig.listReels": 240_000, "ig.coverSheet": 120_000,
   "reel.download": 240_000, "reel.inspect": 120_000, "clip.cut": 300_000, "clip.read": 30_000,
   "hotel.export": 120_000, "hotel.cleanupRaw": 30_000, "portal.import": 60_000,

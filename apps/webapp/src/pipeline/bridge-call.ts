@@ -106,7 +106,7 @@ export async function igCall<K extends BridgeKind>(ctx: JobCtx, req: RequestOf<K
     if (err.code === "IG_LOGGED_OUT" || err.code === "IG_NO_TAB") {
       ctx.ig.pausedUntil = Math.max(ctx.ig.pausedUntil, Date.now() + LOGGED_OUT_RETRY_MS);
       ctx.ig.reason = err.code === "IG_LOGGED_OUT" ? "logged_out" : "no_tab";
-      throw new RetryableError(err.message, { cause: err, delayS: LOGGED_OUT_RETRY_MS / 1000, keepAttempt: true });
+      throw new RetryableError(err.message, { cause: err, delayS: 15, keepAttempt: true });
     }
     throw err;
   }

@@ -2,7 +2,7 @@
 // with the @hsa/ig-bridge contract, routes IG kinds to the IG controller and media/file kinds to the
 // offscreen document, and maps every failure to a BridgeErrorCode.
 import { BridgeRequest, PROTOCOL_VERSION, type BridgeError } from "@hsa/ig-bridge";
-import { EXT_VERSION, PORTAL_ORIGIN_KEY, isAllowedOrigin } from "./config";
+import { BUILD_ID, EXT_VERSION, PORTAL_ORIGIN_KEY, isAllowedOrigin } from "./config";
 import { BridgeFailure, fail, toBridgeError } from "./errors";
 import { cachedLoggedIn, igListReels, igLoginStatus, igProfile, igSearch, igShowTab, probeLoggedIn, resolveVideo } from "./ig/controller";
 import { pagePortalCards } from "./ig/page";
@@ -49,6 +49,20 @@ function track<T>(p: Promise<T>): Promise<T> {
   });
 }
 
+// ---------- self-update ----------
+const RELOADED_FOR = "reloadedFor";
+/** Files on disk are newer than the running code (unpacked extension rebuilt/replaced): reload once when idle. */
+async function reloadIfRebuilt(): Promise<void> {
+  if (inflight > 1) return; // 1 = the hello that asked
+  try {
+    const { id } = (await (await fetch(chrome.runtime.getURL("build.json"), { cache: "no-store" })).json()) as { id: string };
+    if (!id || id === BUILD_ID || (await chrome.storage.local.get(RELOADED_FOR))[RELOADED_FOR] === id) return;
+    await chrome.storage.local.set({ [RELOADED_FOR]: id });
+    log.info({ from: BUILD_ID, to: id }, "new build on disk, reloading the extension");
+    setTimeout(() => chrome.runtime.reload(), 500); // let the answer go out
+  } catch { /* build in progress */ }
+}
+
 // ---------- portal ----------
 async function portalImport() {
   const origin = (await chrome.storage.local.get(PORTAL_ORIGIN_KEY))[PORTAL_ORIGIN_KEY];
@@ -71,10 +85,14 @@ async function handle(req: BridgeRequest, windowId?: number): Promise<unknown> {
         offscreen("status", {}).catch((e: unknown) => { log.warn({ err: e }, "offscreen status failed"); return { folderReady: false, folderName: null, webcodecsH264: false }; }),
         probeLoggedIn().catch(() => cachedLoggedIn()),
       ]);
+      void reloadIfRebuilt();
       return { extVersion: EXT_VERSION, protocol: PROTOCOL_VERSION, ...st, igLoggedIn };
     }
     case "openSettings":
       await openPanel(windowId);
+      return { opened: true };
+    case "ig.showTab":
+      await igShowTab();
       return { opened: true };
     case "ig.search": return igSearch(req.query);
     case "ig.profile": return igProfile(req.username);

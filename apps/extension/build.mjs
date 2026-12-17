@@ -23,6 +23,7 @@ for (const o of extra) if (!originOk(o)) throw new Error(`invalid origin: ${o}`)
 const allowedOrigins = [...new Set([...(devOrigins ? ["http://localhost:3200", "http://localhost:3201"] : []), ...extra])];
 if (!allowedOrigins.length) console.warn("WARNING: no allowed origins (no web app can connect). Set EXT_PAGES_ORIGIN for a release build, or pass --dev / EXT_DEV_ORIGINS=1 for localhost.");
 
+const buildId = new Date().toISOString();
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist, { recursive: true });
 
@@ -45,6 +46,7 @@ await build({
   define: {
     __LOG_LEVEL__: JSON.stringify(dev ? "debug" : "info"),
     __EXT_VERSION__: JSON.stringify(pkg.version),
+    __BUILD_ID__: JSON.stringify(buildId),
     __ALLOWED_ORIGINS__: JSON.stringify(allowedOrigins),
   },
 });
@@ -76,4 +78,6 @@ const manifest = {
   content_security_policy: { extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" },
 };
 writeFileSync(join(dist, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
+// Written last: a running extension that sees a different id here reloads itself (background.ts).
+writeFileSync(join(dist, "build.json"), JSON.stringify({ id: buildId }) + "\n");
 console.log(`built ${dist} (v${pkg.version}, origins: ${allowedOrigins.join(" ") || "none"})`);

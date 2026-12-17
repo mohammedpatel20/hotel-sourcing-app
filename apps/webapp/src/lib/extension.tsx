@@ -9,7 +9,7 @@ import type { AppMeta } from "./types";
 
 const log = createLogger("extension-status");
 /** Oldest extension this web app works with (own storage for clips, page fallbacks). */
-const NEEDS_EXT = "0.2.0";
+const NEEDS_EXT = "0.2.1";
 
 export type Hello = BridgeResult<"hello">;
 export interface ExtensionState {
@@ -25,6 +25,8 @@ export interface ExtensionState {
   appTooOld: boolean;
   refresh(): Promise<void>;
   openSettings(): Promise<void>;
+  /** Instagram tab to the front (login page when logged out) */
+  showInstagram(): Promise<void>;
 }
 
 const Ctx = createContext<ExtensionState | null>(null);
@@ -76,14 +78,17 @@ export function ExtensionProvider({ children, signedIn }: { children: ReactNode;
     else setMeta(null);
   }, [signedIn]);
 
-  const openSettings = useCallback(async () => {
+  const open = useCallback(async (kind: "openSettings" | "ig.showTab") => {
     try {
-      const r = await (await getBridge()).call({ kind: "openSettings" });
+      const r = await (await getBridge()).call({ kind });
       if (!r.ok) setError(`${r.error.code}: ${r.error.message}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
   }, []);
+
+  const openSettings = useCallback(() => open("openSettings"), [open]);
+  const showInstagram = useCallback(() => open("ig.showTab"), [open]);
 
   const ext = hello?.extVersion ?? null;
   const tooOld = Boolean(hello && ((ext && compareVersions(ext, NEEDS_EXT) < 0) || (meta?.min_ext_version && ext && compareVersions(ext, meta.min_ext_version) < 0) || hello.protocol !== PROTOCOL_VERSION));
@@ -91,7 +96,7 @@ export function ExtensionProvider({ children, signedIn }: { children: ReactNode;
   const appTooOld = Boolean(meta?.min_app_version && compareVersions(APP_VERSION, meta.min_app_version) < 0);
 
   return (
-    <Ctx.Provider value={{ state, hello, error, mode, meta, tooOld, updateAvailable, appTooOld, refresh, openSettings }}>
+    <Ctx.Provider value={{ state, hello, error, mode, meta, tooOld, updateAvailable, appTooOld, refresh, openSettings, showInstagram }}>
       {children}
     </Ctx.Provider>
   );

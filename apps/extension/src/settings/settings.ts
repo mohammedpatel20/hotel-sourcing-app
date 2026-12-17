@@ -106,7 +106,7 @@ function showIg(st: IgStatus | null, err?: string) {
     $<HTMLButtonElement>("ig-login").textContent = "Show Instagram tab";
     return;
   }
-  el.textContent = st.loggedIn ? (st.verified ? "✓ Logged in (checked with Instagram)" : "✓ Logged in") : st.detail ? `✗ Not logged in: ${st.detail}` : "✗ Not logged in";
+  el.textContent = st.loggedIn ? (st.verified ? "✓ Logged in (checked with Instagram)" : "✓ Logged in") : "✗ Not logged in. Press the button and log in there.";
   el.classList.add(st.loggedIn ? "ok" : "bad");
   $<HTMLButtonElement>("ig-login").textContent = st.loggedIn ? "Show Instagram tab" : "Open Instagram to log in";
   if (st.loggedIn && !st.challenge && igPoll) { clearInterval(igPoll); igPoll = null; }

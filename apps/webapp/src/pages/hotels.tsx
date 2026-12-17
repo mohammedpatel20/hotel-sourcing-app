@@ -117,7 +117,7 @@ export function HotelsPage() {
       <ul className="space-y-2">
         {rows.map((h) => {
           const mine = h.owner_id === uid;
-          const p = hotelProgress(h, jobsOf.get(h.id) ?? [], { running: engine.running, folderReady: engine.folderReady }, now);
+          const p = hotelProgress(h, jobsOf.get(h.id) ?? [], { running: engine.running, folderReady: engine.folderReady, igLoggedOut: engine.igLoggedOut }, now);
           return (
             <li
               key={h.id}

@@ -1,12 +1,15 @@
 // Build-time configuration (esbuild `define`) and constants shared by the extension's contexts.
 declare const __ALLOWED_ORIGINS__: string[] | undefined;
 declare const __EXT_VERSION__: string | undefined;
+declare const __BUILD_ID__: string | undefined;
 
 /** Origins that may call the extension (checked against sender.origin; exact match). */
 export const ALLOWED_ORIGINS: readonly string[] =
   typeof __ALLOWED_ORIGINS__ !== "undefined" ? __ALLOWED_ORIGINS__ : ["http://localhost:3200", "http://localhost:3201"];
 
 export const EXT_VERSION: string = typeof __EXT_VERSION__ !== "undefined" ? __EXT_VERSION__ : "0.0.0";
+
+export const BUILD_ID: string = typeof __BUILD_ID__ !== "undefined" ? __BUILD_ID__ : "";
 
 export function isAllowedOrigin(origin: string | undefined, allow: readonly string[] = ALLOWED_ORIGINS): boolean {
   return typeof origin === "string" && allow.includes(origin);

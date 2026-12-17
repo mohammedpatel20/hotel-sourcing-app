@@ -74,7 +74,7 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
   const clipFiles = new Set<string>();
   const durations = new Map<string, number>();
   let hello: BridgeResult<"hello"> = {
-    extVersion: "0.2.0-mock", protocol: 1, folderReady: true, folderName: "HSA (mock)", igLoggedIn: true, webcodecsH264: true, ...opts.hello,
+    extVersion: "0.2.1-mock", protocol: 1, folderReady: true, folderName: "HSA (mock)", igLoggedIn: true, webcodecsH264: true, ...opts.hello,
   };
   const missing = new Set(opts.missingAccounts ?? []);
   const hard = new Set(opts.hardRejectCodes ?? []);
@@ -93,6 +93,7 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
     switch (req.kind) {
       case "hello":
         return hello;
+      case "ig.showTab":
       case "openSettings":
         return { opened: true };
       case "ig.search": {

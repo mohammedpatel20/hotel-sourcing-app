@@ -100,7 +100,7 @@ export function HotelDetailPage() {
   const p = hotelProgress(
     { status: hotel.status, clips_pending: pending, clips_approved: approved, clips_total: flat.length },
     data.jobs.filter((x) => x.status !== "done"),
-    { running: engine.running, folderReady: engine.folderReady }, now,
+    { running: engine.running, folderReady: engine.folderReady, igLoggedOut: engine.igLoggedOut }, now,
   );
   const showClips = flat.length > 0;
 

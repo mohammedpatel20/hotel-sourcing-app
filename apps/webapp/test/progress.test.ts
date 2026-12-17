@@ -15,6 +15,7 @@ describe("hotelProgress: one sentence, one action", () => {
     const p = hotelProgress(h(), [job({ not_before: new Date(NOW + 125_000).toISOString(), error: "BridgeCallError: ig.profile: INTERNAL: x" })], on, NOW);
     expect(p).toMatchObject({ tone: "wait", text: "This Instagram account could not be opened. Trying again in 2m 5s.", action: "retry" });
   });
+  it("logged out: a login button, no countdown", () => expect(hotelProgress(h(), [job({ not_before: new Date(NOW + 9e5).toISOString(), error: "IG_LOGGED_OUT" })], { ...on, igLoggedOut: true }, NOW)).toMatchObject({ tone: "you", action: "login" }));
   it("processing off", () => expect(hotelProgress(h(), [job({})], { ...on, running: false }, NOW).action).toBe("start"));
   it("account not found asks for it", () => expect(hotelProgress(h({ status: "not_found" }), [], on, NOW)).toMatchObject({ tone: "you", action: "account" }));
   it("failed listing asks for the account", () => expect(hotelProgress(h({ status: "listing" }), [job({ type: "list_reels", status: "failed", error: "ig.listReels: IG_NOT_FOUND" })], on, NOW)).toMatchObject({ tone: "bad", action: "account" }));

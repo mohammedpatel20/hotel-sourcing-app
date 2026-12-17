@@ -15,6 +15,7 @@ export interface Engine {
   blocked: boolean;
   busy: boolean;
   folderReady: boolean;
+  igLoggedOut: boolean;
   start(): Promise<void>;
   stop(): Promise<void>;
 }
@@ -47,7 +48,8 @@ export function EngineProvider({ children }: { children: ReactNode }) {
   }, [uid, blocked]);
 
   const folderReady = ext.hello?.folderReady ?? false;
-  const value = useMemo(() => ({ status, running, blocked, busy, folderReady, start, stop }), [status, running, blocked, busy, folderReady, start, stop]);
+  const igLoggedOut = ext.hello?.igLoggedIn === false || (status.igReason === "logged_out" && status.igPausedUntil !== null);
+  const value = useMemo(() => ({ status, running, blocked, busy, folderReady, igLoggedOut, start, stop }), [status, running, blocked, busy, folderReady, igLoggedOut, start, stop]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
