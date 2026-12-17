@@ -135,6 +135,6 @@ describe("PipelineRunner", () => {
     const r = runner(webHandlers);
     await r.hello();
     await r.heartbeat();
-    expect(db.calls("web_worker_heartbeat")[0]).toMatchObject({ p_worker: WORKER, p_ext_version: "0.2.1-mock", p_app_version: "0.1.0", p_ig_status: "ok" });
+    expect(db.calls("web_worker_heartbeat")[0]).toMatchObject({ p_worker: WORKER, p_ext_version: "0.2.2-mock", p_app_version: "0.1.0", p_ig_status: "ok" });
   });
 });

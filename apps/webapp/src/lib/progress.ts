@@ -36,6 +36,8 @@ export function explainError(e: string | null): string {
   if (/daily budget/.test(t)) return "Today's safe Instagram limit is used up";
   if (/NO_FOLDER/.test(t)) return "Your folder is not connected";
   if (/IG_NO_TAB/.test(t)) return "The Instagram tab was closed";
+  if (/reels exist on Instagram/.test(t)) return "The reels of this hotel are not on Instagram";
+  if (/no reels found/.test(t)) return "No reels were found on this Instagram account";
   if (/reel\.download/.test(t)) return "A video could not be downloaded";
   if (/ig\.(profile|listReels)/.test(t)) return "This Instagram account could not be opened";
   if (/ig\.search/.test(t)) return "Instagram search did not answer";
@@ -66,6 +68,8 @@ export function hotelProgress(h: HotelFacts, jobs: OpenJob[], env: { running: bo
 
   if (running) return { step: STEP_OF_JOB[running.type] ?? step, tone: "work", text: `${doing(running.type)}…${h.clips_pending ? ` ${clips(h.clips_pending)} ready to review.` : ""}`, action: h.clips_pending ? "review" : null };
   if (queued.some((j) => j.type === "export_hotel") && !env.folderReady) return { step: 4, tone: "you", text: "Connect your folder to finish the export.", action: "folder" };
+  const noAccount = !queued.length && failed.find((j) => /^(find_account|list_reels)$/.test(j.type) || /reels exist on Instagram/.test(j.error ?? ""));
+  if (noAccount && h.status !== "exported") return { step: noAccount.type === "find_account" ? 0 : 1, tone: "you", text: `${explainError(noAccount.error)}. Paste the right account, or try again.`, action: "account", ...(noAccount.error ? { error: noAccount.error } : {}) };
   if (h.status === "exported" && h.clips_pending && !queued.length) return { step: 5, tone: "done", text: `Done. ${clips(h.clips_approved)} saved to your folder. ${h.clips_pending} more can still be reviewed.`, action: "review" };
   if (h.clips_pending) return { step: 3, tone: "you", text: `${clips(h.clips_pending)} ready for you to review.`, action: "review" };
   if (queued.length) {
@@ -81,9 +85,8 @@ export function hotelProgress(h: HotelFacts, jobs: OpenJob[], env: { running: bo
   }
   if (h.status === "not_found") return { step: 0, tone: "you", text: "Couldn't find the Instagram account. Paste it here to continue.", action: "account" };
   if (failed.length) {
-    const j = failed.find((x) => x.type === "find_account" || x.type === "list_reels") ?? failed[0]!;
-    const account = j.type === "list_reels" || j.type === "find_account";
-    return { step, tone: "bad", text: `${explainError(j.error)}.${account ? " Check the account, or try again." : ""}`, action: account ? "account" : "retry", ...(j.error ? { error: j.error } : {}) };
+    const j = failed[0]!;
+    return { step, tone: "bad", text: `${explainError(j.error)}.`, action: "retry", ...(j.error ? { error: j.error } : {}) };
   }
   if (h.status === "exported") return { step: 5, tone: "done", text: `Done. ${clips(h.clips_approved)} saved to your folder.`, action: null };
   if (h.status === "skipped") return { step, tone: "bad", text: "Not enough usable videos on this account. Is it the right one?", action: "account" };

@@ -62,7 +62,7 @@ export async function pageCollectGrid(scrolls: number): Promise<{ href: string; 
 
 /**
  * Fallback for search (port of ig_search_results.js): type in Instagram's own search box on /explore/ and read the
- * accounts it lists. Links that were on the page before typing (menu, own profile) are ignored.
+ * accounts it lists. Ignored: links on the page before (menu, own profile) and the "recent searches" shown on focus.
  */
 export async function pageSearchAccounts(query: string): Promise<{ href: string; text: string; verified: boolean }[]> {
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -75,16 +75,20 @@ export async function pageSearchAccounts(query: string): Promise<{ href: string;
   const input = box();
   if (!input) return [];
   const before = new Set(links().map((a) => a.getAttribute("href")));
+  const fresh = () => links().filter((a) => !before.has(a.getAttribute("href")) && a.innerText.trim());
+  const key = () => fresh().map((a) => a.getAttribute("href")).join();
+  input.click();
   input.focus();
+  await wait(1200);
+  const recent = key();
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
   if (set) set.call(input, query); else input.value = query;
   input.dispatchEvent(new Event("input", { bubbles: true }));
   for (let i = 0; i < 12; i++) {
     await wait(700);
-    const fresh = links().filter((a) => !before.has(a.getAttribute("href")) && a.innerText.trim());
-    if (!fresh.length) continue;
-    await wait(800); // let the list settle
-    return links().filter((a) => !before.has(a.getAttribute("href")) && a.innerText.trim()).slice(0, 10).map((a) => ({
+    if (!key() || key() === recent) continue;
+    await wait(1000); // let the list settle
+    return fresh().slice(0, 10).map((a) => ({
       href: a.getAttribute("href") || "", text: a.innerText, verified: Boolean(a.querySelector('svg[aria-label="Verified"]')),
     }));
   }
@@ -115,6 +119,12 @@ export async function pageCollectVideoUrls(): Promise<{ urls: string[]; duration
   const urls = performance.getEntriesByType("resource").map((e) => e.name).filter((u) => u.includes(".mp4"));
   const gone = !v && /isn(?:'|\u2019)t available|page not found/i.test(document.body.innerText);
   return { urls, durationS: v && Number.isFinite(v.duration) ? v.duration : null, gone };
+}
+
+/** What the page shows, in one line, for error messages when an expected thing is missing. */
+export function pageSummary(): string {
+  const main = (document.querySelector("main") ?? document.body) as HTMLElement;
+  return `${location.pathname} | ${document.title} | ${document.querySelectorAll("a").length} links | ${main.innerText.replace(/\s+/g, " ").slice(0, 160)}`;
 }
 
 /**

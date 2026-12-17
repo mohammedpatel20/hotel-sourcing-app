@@ -9,7 +9,7 @@ import {
   igJson, parseClipsPage, parseMediaInfo, parseProfileHtml, parseTopsearch, parseWebProfileInfo, pickBestEfgTrack,
   reelsFromGridHrefs, shortcodeToPk, candidatesFromSearchLinks, parseProfilePage, classifyIgResponse, type IgFetchResult, type ParsedProfile, type VideoTrack,
 } from "./parse";
-import { pageCollectGrid, pageCollectVideoUrls, pageIgFetch, pageProfile, pageSearchAccounts, pageSessionState } from "./page";
+import { pageCollectGrid, pageCollectVideoUrls, pageIgFetch, pageProfile, pageSearchAccounts, pageSessionState, pageSummary } from "./page";
 
 const log = createLogger("ext-ig");
 const TAB_KEY = "igTabId";
@@ -245,7 +245,7 @@ export async function igSearch(query: string): Promise<BridgeResult<"ig.search">
   const tabId = await navigate(`${IG_ORIGIN}/explore/`, l);
   const links = await paced("search box", () => readPage(tabId, () => exec(tabId, pageSearchAccounts, [query]), (x) => !x.length), l);
   const candidates = candidatesFromSearchLinks(links);
-  l.info({ candidates: candidates.length }, "search box read");
+  l.info({ candidates: candidates.map((c) => c.username).join(" ") }, "search box read");
   if (!candidates.length) throw fail("PARSE_FAILED", `instagram search gave no accounts: ${tried.join(" | ")}`);
   return { candidates };
 }
@@ -311,7 +311,10 @@ export async function igListReels(username: string, limit: number): Promise<Brid
     const scrolls = Math.min(12, Math.ceil(limit / 12) + 1);
     const links = await paced("scroll reels grid", () => readPage(tabId, () => exec(tabId, pageCollectGrid, [scrolls]), (x) => !x.length), l);
     const reels = reelsFromGridHrefs(links, limit);
-    if (!reels.length) throw fail("PARSE_FAILED", "no reels found on the Reels grid");
+    if (!reels.length) {
+      const s = await exec(tabId, pageSummary, []);
+      throw fail("PARSE_FAILED", `no reels found on the Reels grid (page: ${s})`);
+    }
     return { reels };
   }
 }

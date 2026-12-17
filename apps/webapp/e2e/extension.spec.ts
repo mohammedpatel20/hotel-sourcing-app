@@ -42,7 +42,7 @@ test("extension loads with the fixed ID and the web app sees it connected, no fo
   await expect(ext.getByTestId("ext-state")).toHaveText("connected");
   await expect(ext).toContainText("extension"); // Mode row
   await expect(ext).toContainText(EXT_ID);
-  await expect(ext).toContainText("0.2.1");
+  await expect(ext).toContainText("0.2.2");
   const folder = page.getByTestId("settings-folder");
   await expect(folder).toContainText("No folder chosen.");
   await expect(folder.getByText("no", { exact: true })).toBeVisible();
@@ -90,9 +90,9 @@ test("a new build on disk is picked up without touching chrome://extensions", as
     await page.goto(`${baseURL}/#/login`);
     await login(page, "sourcer1");
     await page.getByTestId("nav-settings").click();
-    await expect(page.getByTestId("settings-extension")).toContainText("0.2.1");
+    await expect(page.getByTestId("settings-extension")).toContainText("0.2.2");
     const oldId = (JSON.parse(readFileSync(resolve(dist, "build.json"), "utf8")) as { id: string }).id;
-    writeFileSync(resolve(dist, "background.js"), readFileSync(resolve(dist, "background.js"), "utf8").replaceAll(oldId, "next").replace('"0.2.1"', '"0.2.99"'));
+    writeFileSync(resolve(dist, "background.js"), readFileSync(resolve(dist, "background.js"), "utf8").replaceAll(oldId, "next").replace('"0.2.2"', '"0.2.99"'));
     writeFileSync(resolve(dist, "build.json"), JSON.stringify({ id: "next" }));
     await expect(page.getByTestId("settings-extension")).toContainText("0.2.99", { timeout: 40_000 });
   } finally {

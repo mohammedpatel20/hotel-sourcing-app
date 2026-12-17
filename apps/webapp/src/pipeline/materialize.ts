@@ -81,7 +81,9 @@ export async function ensureClipLocal(ctx: JobCtx, clip: MaterialClip): Promise<
 export async function materializeNext(ctx: JobCtx, skip: Set<string>): Promise<boolean> {
   const db = ctx.supabase;
   const hotels = check(await db.from("hotels").select("id, status").eq("owner_id", ctx.userId), "load my hotels") as { id: string; status: string }[];
-  const ids = hotels.filter((h) => h.status !== "exported").map((h) => h.id);
+  // A hotel whose account or reels could not be read waits for the user; do not ask Instagram for its old reels one by one.
+  const stuck = check(await db.from("jobs").select("hotel_id").eq("status", "failed").in("type", ["find_account", "list_reels", "download_reel"]), "load failed jobs") as { hotel_id: string }[];
+  const ids = hotels.filter((h) => h.status !== "exported" && !stuck.some((j) => j.hotel_id === h.id)).map((h) => h.id);
   if (!ids.length) return false;
   const rows = check(
     await db.from("clips").select(MATERIAL_COLS).in("hotel_id", ids).in("qc_status", ["pending", "approved"]).is("local_name", null),

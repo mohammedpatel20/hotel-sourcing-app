@@ -1,4 +1,5 @@
-import { enqueue, getHotel, getReel, rejectAndReplace } from "../db";
+import { check, enqueue, getHotel, getReel, rejectAndReplace } from "../db";
+import { FatalError } from "../errors";
 import type { JobHandler } from "../types";
 import { ensureRawLocal } from "./clip_common";
 
@@ -14,6 +15,9 @@ export const handleDownloadReel: JobHandler<"download_reel"> = async (job, ctx) 
   const dl = await ensureRawLocal(ctx, hotelId, reel);
   if (!dl) {
     const hotel = await getHotel(db, hotelId);
+    const others = check(await db.from("reels").select("downloaded_at, discard_reason").eq("hotel_id", hotelId), "load reels") as { downloaded_at: string | null; discard_reason: string | null }[];
+    const gone = others.filter((r) => r.discard_reason === "download_not_found" || r.discard_reason === "rematerialize_failed").length;
+    if (gone >= 2 && !others.some((r) => r.downloaded_at)) throw new FatalError("none of this hotel's reels exist on Instagram");
     await rejectAndReplace(ctx, { hotel, reel, category, slot, version }, [], "download_not_found");
     return;
   }

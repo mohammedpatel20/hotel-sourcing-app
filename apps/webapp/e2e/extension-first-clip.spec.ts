@@ -45,6 +45,7 @@ function fakeInstagram(dir: string): Server {
     if (loggedOut) return html("Instagram", '<form><input name="username"><input type="password" name="password"></form>');
     if (url.pathname === "/explore/")
       return html("Explore", `<a href="/me/">me</a><main><input aria-label="Search input"><div id="r"></div></main><script>
+        document.querySelector("input").addEventListener("focus", () => { document.getElementById("r").innerHTML = '<a href="/some_friend/">some_friend</a>'; });
         document.querySelector("input").addEventListener("input", () => setTimeout(() => { document.getElementById("r").innerHTML =
           '<a href="/fakehotel/"><div>fakehotel</div><div>Fake Hotel • 12.3K followers</div></a>'; }, 500));</script>`);
     if (url.pathname === "/fakehotel/reels/")

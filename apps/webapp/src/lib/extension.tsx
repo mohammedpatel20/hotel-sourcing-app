@@ -9,7 +9,7 @@ import type { AppMeta } from "./types";
 
 const log = createLogger("extension-status");
 /** Oldest extension this web app works with (own storage for clips, page fallbacks). */
-const NEEDS_EXT = "0.2.1";
+const NEEDS_EXT = "0.2.2";
 
 export type Hello = BridgeResult<"hello">;
 export interface ExtensionState {
