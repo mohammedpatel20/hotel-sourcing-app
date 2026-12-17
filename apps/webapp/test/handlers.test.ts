@@ -106,7 +106,8 @@ describe("pipeline chain with the mock bridge", () => {
     if (exp.kind !== "hotel.export") throw new Error();
     expect(exp.files.length).toBe(clips.length);
     expect(exp.files[0]!.to).toMatch(/^Hotel Mi Singapore_[A-Za-z]+_01\.mp4$/);
-    expect(exp.csv.split("\n")[0]).toBe("hotel_id,hotel_name,city,country,ig_links,file_paths,exported_at");
+    expect(exp.csv.split("\n")[0]).toBe("hotel_id,hotel_name,city,country,file_name,reel_url,category,right_hotel,ig_handle,video_match,rating,notes,exported_at");
+    expect(exp.csv.trim().split("\n")).toHaveLength(clips.length + 1); // one row per clip
     expect(bridge.calls.some((c) => c.kind === "hotel.cleanupRaw")).toBe(true);
     expect(db.table("reels").every((r) => !r.raw_local)).toBe(true);
     expect(hotelOf(h.id).status).toBe("exported");

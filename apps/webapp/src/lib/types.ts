@@ -1,6 +1,6 @@
 // Row shapes the UI reads (DB CONTRACT in docs/web/TASKS_WEB.md, ARC section). Base rows from @hsa/shared/schemas
 // plus the web columns. Replace with generated types (@hsa/shared/db-types) once ARC regenerates them.
-import type { CategorySlug } from "@hsa/shared/rules";
+import type { CategorySlug, SubmitCheck } from "@hsa/shared/rules";
 import type { ClipRow, HotelRow, HotelStatus, JobRow, QcStatus, ReelRow, Verdict } from "@hsa/shared/schemas";
 
 export type Role = "admin" | "reviewer" | "sourcer";
@@ -8,7 +8,7 @@ export interface Profile { user_id: string; display_name: string | null; role: R
 
 export type WebHotel = HotelRow & { owner_id: string | null };
 export type WebReel = ReelRow & { raw_local: boolean };
-export type WebClip = ClipRow & { local_name: string | null; sha256: string | null; poster_b64: string | null };
+export type WebClip = ClipRow & { local_name: string | null; sha256: string | null; poster_b64: string | null; checks: SubmitCheck[] };
 export type WebJob = JobRow;
 
 export interface HotelListItem {

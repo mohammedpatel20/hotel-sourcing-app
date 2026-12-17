@@ -150,7 +150,7 @@ export class FakeSupabase {
   defaults(table: string, p: Row): Row {
     const base: Row = { id: p.id ?? uuid(), created_at: this.now(), updated_at: this.now() };
     if (table === "reels") Object.assign(base, { cover_path: null, scout_category: null, scout_rejects: [], scout_score: null, scouted_at: null, picked: false, pick_rank: null, raw_path: null, raw_local: false, downloaded_at: null, discarded: false, discard_reason: null, width: null, height: null });
-    if (table === "clips") Object.assign(base, { cuts: [], issues: [], qc_status: "pending", rating: null, remark: null, local_name: null });
+    if (table === "clips") Object.assign(base, { cuts: [], issues: [], qc_status: "pending", rating: null, remark: null, checks: [], local_name: null });
     return { ...base, ...p };
   }
   from(table: string) {

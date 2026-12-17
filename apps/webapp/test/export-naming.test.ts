@@ -1,7 +1,7 @@
 import Papa from "papaparse";
 import { LocalName } from "@hsa/ig-bridge";
 import { describe, expect, it } from "vitest";
-import { exportFileNames, exportFolderName, sanitizeName, submissionCsv, SUBMISSION_HEADER } from "../src/pipeline/export-naming";
+import { exportFileNames, exportFolderName, sanitizeName, submissionCsv } from "../src/pipeline/export-naming";
 
 describe("export naming", () => {
   it("sanitises hotel names to bridge-safe names", () => {
@@ -22,10 +22,10 @@ describe("export naming", () => {
 
   it("numbers NN per category in priority order then slot", () => {
     const files = exportFileNames("H020", "Hotel Mi", [
-      { clipId: "c4", category: "Rooms", slot: 2, localName: "c4_v1.mp4", igUrl: null },
-      { clipId: "c1", category: "Views", slot: 3, localName: "c1_v2.mp4", igUrl: null },
-      { clipId: "c2", category: "Views", slot: 1, localName: "c2_v1.mp4", igUrl: null },
-      { clipId: "c3", category: "Rooms", slot: 1, localName: "c3_v1.mp4", igUrl: null },
+      { clipId: "c4", category: "Rooms", slot: 2, localName: "c4_v1.mp4" },
+      { clipId: "c1", category: "Views", slot: 3, localName: "c1_v2.mp4" },
+      { clipId: "c2", category: "Views", slot: 1, localName: "c2_v1.mp4" },
+      { clipId: "c3", category: "Rooms", slot: 1, localName: "c3_v1.mp4" },
     ]);
     expect(files.map((f) => [f.clipId, f.from, f.to])).toEqual([
       ["c2", "c2_v1.mp4", "Hotel Mi_Views_01.mp4"],
@@ -35,14 +35,17 @@ describe("export naming", () => {
     ]);
   });
 
-  it("submission.csv: MVP header, one row, quoted fields, unique links", () => {
-    const files = [{ clipId: "a", from: "a.mp4", to: "Hotel, Mi_Views_01.mp4" }, { clipId: "b", from: "b.mp4", to: "Hotel, Mi_Rooms_01.mp4" }];
-    const csv = submissionCsv({ portalId: "H020", name: 'Hotel, "Mi"', city: "Singapore", country: null }, "H020 - Hotel, Mi", files,
-      ["https://www.instagram.com/reel/A/", "https://www.instagram.com/reel/A/", null], new Date("2026-12-07T10:00:00Z"));
+  it("submission.csv: one row per clip with its own reel URL, category, checks, rating and notes", () => {
+    const csv = submissionCsv({ portalId: "H020", name: 'Hotel, "Mi"', city: "Singapore", country: null }, [
+      { file: "Hotel Mi_Views_01.mp4", reelUrl: "https://www.instagram.com/reel/A/", category: "Views", checks: ["right_hotel", "ig_handle", "video_match"], rating: 5, notes: "great, \"sunset\"" },
+      { file: "Hotel Mi_Rooms_01.mp4", reelUrl: null, category: "Rooms", checks: ["right_hotel"], rating: null, notes: null },
+    ], new Date("2026-12-07T10:00:00Z"));
     const rows = Papa.parse<string[]>(csv, { skipEmptyLines: true }).data;
-    expect(rows[0]).toEqual([...SUBMISSION_HEADER]);
-    expect(rows[1]).toEqual(["H020", 'Hotel, "Mi"', "Singapore", "", "https://www.instagram.com/reel/A/",
-      "H020 - Hotel, Mi/Hotel, Mi_Views_01.mp4;H020 - Hotel, Mi/Hotel, Mi_Rooms_01.mp4", "2026-12-07T10:00:00.000Z"]);
+    expect(rows).toEqual([
+      ["hotel_id", "hotel_name", "city", "country", "file_name", "reel_url", "category", "right_hotel", "ig_handle", "video_match", "rating", "notes", "exported_at"],
+      ["H020", 'Hotel, "Mi"', "Singapore", "", "Hotel Mi_Views_01.mp4", "https://www.instagram.com/reel/A/", "Views & Vantage Points", "yes", "yes", "yes", "5", 'great, "sunset"', "2026-12-07T10:00:00.000Z"],
+      ["H020", 'Hotel, "Mi"', "Singapore", "", "Hotel Mi_Rooms_01.mp4", "", "Rooms & Suites", "yes", "no", "no", "", "", "2026-12-07T10:00:00.000Z"],
+    ]);
     expect(csv.endsWith("\n")).toBe(true);
   });
 });

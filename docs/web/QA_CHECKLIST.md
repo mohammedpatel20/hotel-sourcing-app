@@ -34,11 +34,11 @@ Rules: use your own Instagram account (accepted), one real hotel only, stop at t
 - [ ] Hotel goes finding -> listing -> scouting -> sourcing -> reviewing (refresh Hotels). Right IG account found? (check the @handle link)
 - [ ] Folder: `raw/<hotelId>/*.mp4` appear, then `clips/<hotelId>/*_v1.mp4`.
 - [ ] Open a clip file in a player: portrait 720x1280, silent, < 30 s, < 10 MB, plays smoothly, no text/logo/black bars.
-- [ ] Hotel detail: clips play inside the page (select a card). Try A / E / R / 1-5 / J / K keys.
+- [ ] Hotel detail: clips play inside the page (select a card). Try A / E / R / 1-5 / H / I / M / J / K keys. **Approve** is refused until the three checks (right hotel, IG handle verified, video matches the hotel) are ticked.
 - [ ] Approve a few; **Needs editing** one with a clear remark -> a `v2` card appears within a minute or two and the cut changed as asked.
 - [ ] **Reject** one with a reason -> a replacement clip (different reel) appears in the same slot.
 - [ ] Jobs page: no red failed jobs (if any: note type + error text). "Updated" column shows seconds/minutes ago.
-- [ ] Press **Export** (confirm if clips are still pending). Folder `export/<HotelID> - <Hotel Name>/` contains `<Hotel Name>_<category>_01.mp4` ... and `submission.csv`; CSV opens in Excel/Numbers with one row (IDs, IG links, file paths).
+- [ ] Press **Export** (confirm if clips are still pending). Folder `export/<HotelID> - <Hotel Name>/` contains `<Hotel Name>_<category>_01.mp4` ... and `submission.csv`; CSV opens in Excel/Numbers with one row per clip (file name, reel URL, category, the three checks = yes, rating, notes).
 - [ ] Hotel status **exported**; `raw/<hotelId>/` is deleted.
 - [ ] Jobs page / Hotels: LLM cost shown (live mode) and plausible (cents per hotel).
 - [ ] Press **Stop**; status bar goes back to "Processing stopped".

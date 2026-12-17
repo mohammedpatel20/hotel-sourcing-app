@@ -1,10 +1,13 @@
 // Export naming + submission.csv (pure). Plan D2: folder "{PortalID} - {HotelName}", files
-// "{HotelName}_{Category}_{NN}.mp4" numbered sequentially per category (category slug, priority order), CSV header
-// as the MVP LocalExporter. Names must satisfy the bridge LocalName rule: [A-Za-z0-9 ._()&'+,-], no "..", <= 180.
+// "{HotelName}_{Category}_{NN}.mp4" numbered sequentially per category (category slug, priority order).
+// submission.csv has one row per clip: the client's upload form takes one clip at a time. Names must satisfy the bridge LocalName rule: [A-Za-z0-9 ._()&'+,-], no "..", <= 180.
 import Papa from "papaparse";
-import { CATEGORIES, type CategorySlug } from "@hsa/shared/rules";
+import { categoryBySlug, CATEGORIES, SUBMIT_CHECKS, type CategorySlug, type SubmitCheck } from "@hsa/shared/rules";
 
-export const SUBMISSION_HEADER = ["hotel_id", "hotel_name", "city", "country", "ig_links", "file_paths", "exported_at"] as const;
+export const SUBMISSION_HEADER = [
+  "hotel_id", "hotel_name", "city", "country", "file_name", "reel_url", "category",
+  ...SUBMIT_CHECKS.map((c) => c.code), "rating", "notes", "exported_at",
+];
 const MAX_NAME = 80;
 
 /** ASCII-fold, drop characters outside the LocalName set, collapse spaces/dots. "" if nothing usable is left. */
@@ -33,7 +36,6 @@ export interface ExportClipIn {
   category: CategorySlug;
   slot: number;
   localName: string; // clips/{hotelId}/... file name in the folder
-  igUrl: string | null;
 }
 export interface ExportFile {
   clipId: string;
@@ -61,10 +63,21 @@ export interface SubmissionHotel {
   country: string | null;
 }
 
-/** submission.csv for one hotel (one row, MVP header). file_paths = "{folder}/{file}" joined by ";". */
-export function submissionCsv(hotel: SubmissionHotel, folder: string, files: readonly ExportFile[], igUrls: readonly (string | null)[], exportedAt = new Date()): string {
-  const links = [...new Set(igUrls.filter((u): u is string => !!u))].join(";");
-  const row = [hotel.portalId, hotel.name, hotel.city ?? "", hotel.country ?? "", links, files.map((f) => `${folder}/${f.to}`).join(";"), exportedAt.toISOString()];
+export interface SubmissionClip {
+  file: string;
+  reelUrl: string | null;
+  category: CategorySlug;
+  checks: readonly SubmitCheck[];
+  rating: number | null;
+  notes: string | null;
+}
+
+/** submission.csv for one hotel: one row per clip, files named relative to the export folder. */
+export function submissionCsv(hotel: SubmissionHotel, clips: readonly SubmissionClip[], exportedAt = new Date()): string {
+  const rows = clips.map((c) => [
+    hotel.portalId, hotel.name, hotel.city ?? "", hotel.country ?? "", c.file, c.reelUrl ?? "", categoryBySlug(c.category).name,
+    ...SUBMIT_CHECKS.map((k) => (c.checks.includes(k.code) ? "yes" : "no")), c.rating ?? "", c.notes ?? "", exportedAt.toISOString(),
+  ]);
   // escapeFormulae: cells starting with = + - @ tab CR get a leading ' (CSV formula injection when opened in Excel).
-  return Papa.unparse([[...SUBMISSION_HEADER], row], { newline: "\n", escapeFormulae: true }) + "\n";
+  return Papa.unparse([SUBMISSION_HEADER, ...rows], { newline: "\n", escapeFormulae: true }) + "\n";
 }

@@ -73,6 +73,14 @@ export const ALLOWED = [
   "a single steady shot of real video",
 ] as const;
 
+/** Ticks the client's upload form requires per clip; needed to approve. Codes = submit_checks() in the DB. */
+export const SUBMIT_CHECKS = [
+  { code: "right_hotel", label: "Right hotel" },
+  { code: "ig_handle", label: "IG handle verified" },
+  { code: "video_match", label: "Video matches the hotel" },
+] as const;
+export type SubmitCheck = (typeof SUBMIT_CHECKS)[number]["code"];
+
 /** Reviewer rating scale (0-5). We store 1-5; a 0 is a reject. Aim for 4 and 5. */
 export const RATING_SCALE: Readonly<Record<number, string>> = {
   0: "breaks a basic rule",

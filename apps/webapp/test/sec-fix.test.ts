@@ -16,12 +16,14 @@ beforeEach(quiet);
 
 describe("submission.csv formula escaping (L10)", () => {
   it("prefixes ' to cells starting with = + - @ tab CR", () => {
-    const csv = submissionCsv({ portalId: "P1", name: "=HYPERLINK(\"x\")", city: "+city", country: "@c" }, "P1 - x", [], []);
+    const clip = { file: "a.mp4", reelUrl: null, category: "Rooms" as const, checks: [], rating: null, notes: "=1+1" };
+    const csv = submissionCsv({ portalId: "P1", name: "=HYPERLINK(\"x\")", city: "+city", country: "@c" }, [clip]);
     const row = csv.split("\n")[1]!;
     expect(row).toContain(`"'=HYPERLINK(""x"")"`);
     expect(row).toMatch(/'\+city/);
     expect(row).toMatch(/'@c/);
-    const csv2 = submissionCsv({ portalId: "P2", name: "-1", city: "\tx", country: "ok" }, "P2", [], []);
+    expect(row).toContain("'=1+1");
+    const csv2 = submissionCsv({ portalId: "P2", name: "-1", city: "\tx", country: "ok" }, [clip]);
     expect(csv2.split("\n")[1]).toMatch(/^P2,"'-1",/);
     expect(csv2).toContain("'\tx");
   });
@@ -35,7 +37,7 @@ describe("export names never end with '.' or space (L12)", () => {
     expect(s).not.toMatch(/[.\s]$/);
     expect(sanitizeName(`${"b".repeat(79)}.c`)).toBe("b".repeat(79));
     expect(exportFolderName("P1", `${"c".repeat(79)} d`)).toBe(`P1 - ${"c".repeat(79)}`);
-    expect(exportFileNames("P1", `${"d".repeat(79)}.x`, [{ clipId: "1", category: "Rooms", slot: 1, localName: "a.mp4", igUrl: null }])[0]!.to).toBe(`${"d".repeat(79)}_Rooms_01.mp4`);
+    expect(exportFileNames("P1", `${"d".repeat(79)}.x`, [{ clipId: "1", category: "Rooms", slot: 1, localName: "a.mp4" }])[0]!.to).toBe(`${"d".repeat(79)}_Rooms_01.mp4`);
   });
 });
 

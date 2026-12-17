@@ -6,7 +6,7 @@ import { useAuth } from "../lib/auth";
 import { getHotel, type HotelDetail } from "../lib/data";
 import { exportHotel } from "../lib/pipeline";
 import { igHandle, usd } from "../lib/format";
-import { useDrafts, useQcHotkeys, type Draft } from "../lib/qc";
+import { toggleCheck, useDrafts, useQcHotkeys, type Draft } from "../lib/qc";
 import { useQcAct } from "../lib/use-qc-act";
 import { useResource } from "../lib/use-resource";
 import { createLogger } from "../lib/log";
@@ -51,7 +51,7 @@ export function HotelDetailPage() {
 
   const optimistic = useCallback((clip: QcClip, action: QcAction, d: Draft) => {
     const snapshot = clip;
-    setData((cur) => cur && mapClip(cur, clip.id, (c) => ({ ...c, qc_status: QC_ACTION_TO_STATUS[action], rating: d.rating, remark: d.remark.trim() || null, reviewed_at: new Date().toISOString() })));
+    setData((cur) => cur && mapClip(cur, clip.id, (c) => ({ ...c, qc_status: QC_ACTION_TO_STATUS[action], rating: d.rating, checks: d.checks, remark: d.remark.trim() || null, reviewed_at: new Date().toISOString() })));
     const i = flat.findIndex((c) => c.id === clip.id);
     const next = flat.slice(i + 1).find((c) => c.qc_status === "pending") ?? flat.find((c) => c.qc_status === "pending" && c.id !== clip.id);
     if (next) setFocusId(next.id);
@@ -63,6 +63,7 @@ export function HotelDetailPage() {
   useQcHotkeys({
     onAction: (a) => focused && canQc && void act(focused, a),
     onRating: (n) => focused && canQc && focused.qc_status === "pending" && patch(focused, { rating: get(focused).rating === n ? null : n }),
+    onCheck: (c) => focused && canQc && focused.qc_status === "pending" && patch(focused, { checks: toggleCheck(get(focused).checks, c) }),
     onNext: () => move(1),
     onPrev: () => move(-1),
   });
@@ -113,7 +114,7 @@ export function HotelDetailPage() {
             {exporting ? "Queueing..." : "Export"}
           </Button>
         )}
-        <span className="hidden text-[11px] text-slate-400 lg:inline">A approve · E edit · R reject · 1-5 rate · J/K next/prev</span>
+        <span className="hidden text-[11px] text-slate-400 lg:inline">A approve · E edit · R reject · 1-5 rate · H/I/M checks · J/K next/prev</span>
       </div>
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-6">

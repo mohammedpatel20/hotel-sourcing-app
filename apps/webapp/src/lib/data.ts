@@ -1,5 +1,5 @@
 // All reads/writes the UI does, via supabase-js with the user's session (RLS) and the web_* RPCs (DB CONTRACT).
-import { CATEGORIES, type CategorySlug } from "@hsa/shared/rules";
+import { CATEGORIES, type CategorySlug, type SubmitCheck } from "@hsa/shared/rules";
 import type { QcAction } from "@hsa/shared/schemas";
 import { check, DbError, supabase } from "./supabase";
 import { createLogger } from "./log";
@@ -81,7 +81,7 @@ export async function reviewQueue(userId: string, limit = 50): Promise<{ items: 
 // ---------------- QC ----------------
 export class ConflictError extends Error {}
 
-export async function applyQcAction(input: { clipId: string; action: QcAction; rating: number | null; remark: string | null; rejectCode: string | null }) {
+export async function applyQcAction(input: { clipId: string; action: QcAction; rating: number | null; remark: string | null; rejectCode: string | null; checks: SubmitCheck[] }) {
   const started = performance.now();
   const { data, error } = await supabase.rpc("web_apply_qc_action", {
     p_clip_id: input.clipId,
@@ -89,6 +89,7 @@ export async function applyQcAction(input: { clipId: string; action: QcAction; r
     p_rating: input.rating,
     p_remark: input.remark,
     p_reject_code: input.rejectCode,
+    p_checks: input.checks,
   });
   log.info({ clipId: input.clipId, kind: "qc_action", action: input.action, ok: !error, durationMs: Math.round(performance.now() - started) }, "qc action");
   if (error) {

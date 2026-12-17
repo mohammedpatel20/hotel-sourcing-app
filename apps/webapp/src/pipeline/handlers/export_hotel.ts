@@ -1,9 +1,12 @@
+import { SUBMIT_CHECKS, type SubmitCheck } from "@hsa/shared/rules";
 import { callBridge } from "../bridge-call";
 import { check, getHotel } from "../db";
 import { FatalError } from "../errors";
 import { exportFileNames, exportFolderName, submissionCsv, type ExportClipIn } from "../export-naming";
 import { ensureClipLocal, MATERIAL_COLS, type MaterialClip } from "../materialize";
 import type { JobHandler } from "../types";
+
+type ExportClip = MaterialClip & { rating: number | null; remark: string | null; checks: SubmitCheck[] };
 
 /** Current version per (category, slot). clips_current predates the web columns, so this reads clips directly. */
 export function currentClips<T extends { category: string; slot: number; version: number }>(rows: readonly T[]): T[] {
@@ -26,13 +29,13 @@ export const handleExportHotel: JobHandler<"export_hotel"> = async (job, ctx) =>
   const { hotelId } = job.payload;
   const hotel = await getHotel(db, hotelId);
 
-  const rows = check(await db.from("clips").select(MATERIAL_COLS).eq("hotel_id", hotelId), "load clips") as MaterialClip[];
+  const rows = check(await db.from("clips").select(`${MATERIAL_COLS}, rating, remark, checks`).eq("hotel_id", hotelId), "load clips") as ExportClip[];
   const current = currentClips(rows).filter((c) => c.qc_status === "approved");
   if (!current.length) throw new FatalError(`hotel ${hotel.portal_id} has no approved clips to export`);
   // Every approved clip must be in this computer's folder (hotel reassigned / file deleted -> re-cut it here first).
-  const approved: (MaterialClip & { local_name: string })[] = [];
+  const approved: (ExportClip & { local_name: string })[] = [];
   for (const c of current) {
-    if (await ensureClipLocal(ctx, c)) approved.push(c as MaterialClip & { local_name: string });
+    if (await ensureClipLocal(ctx, c)) approved.push(c as ExportClip & { local_name: string });
     else ctx.log.warn({ clipId: c.id, category: c.category, slot: c.slot }, "approved clip cannot be re-created on this computer; left out of the export");
   }
   if (!approved.length) throw new FatalError(`hotel ${hotel.portal_id}: no approved clip could be made available on this computer`);
@@ -41,10 +44,16 @@ export const handleExportHotel: JobHandler<"export_hotel"> = async (job, ctx) =>
   const reels = check(await db.from("reels").select("id, ig_url").in("id", reelIds), "load reels") as { id: string; ig_url: string }[];
   const igUrl = new Map(reels.map((r) => [r.id, r.ig_url]));
 
-  const clips: ExportClipIn[] = approved.map((c) => ({ clipId: c.id, category: c.category, slot: c.slot, localName: c.local_name, igUrl: igUrl.get(c.reel_id) ?? null }));
+  const clips: ExportClipIn[] = approved.map((c) => ({ clipId: c.id, category: c.category, slot: c.slot, localName: c.local_name }));
   const files = exportFileNames(hotel.portal_id, hotel.name, clips);
   const folderName = exportFolderName(hotel.portal_id, hotel.name);
-  const csv = submissionCsv({ portalId: hotel.portal_id, name: hotel.name, city: hotel.city, country: hotel.country }, folderName, files, clips.map((c) => c.igUrl));
+  const byId = new Map(approved.map((c) => [c.id, c]));
+  const unchecked = approved.filter((c) => c.checks.length < SUBMIT_CHECKS.length).length;
+  if (unchecked) ctx.log.warn({ clips: unchecked }, "approved before the submission checks existed; exported with checks = no");
+  const csv = submissionCsv({ portalId: hotel.portal_id, name: hotel.name, city: hotel.city, country: hotel.country }, files.map((f) => {
+    const c = byId.get(f.clipId)!;
+    return { file: f.to, reelUrl: igUrl.get(c.reel_id) ?? null, category: c.category, checks: c.checks, rating: c.rating, notes: c.remark };
+  }));
 
   const res = await callBridge(ctx, { kind: "hotel.export", hotelId, folderName, files: files.map(({ from, to }) => ({ from, to })), csv });
   ctx.log.info({ folder: res.folder, written: res.written.length }, "export folder written");

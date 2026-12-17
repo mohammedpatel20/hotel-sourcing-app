@@ -5,8 +5,8 @@
 // NOT_DOWNLOADED) clears local_name so the pipeline picks it up the same way.
 import { useEffect, useRef, type ReactNode } from "react";
 import type { QcAction } from "@hsa/shared/schemas";
-import { HARD_REJECTS, RATING_SCALE } from "@hsa/shared/rules";
-import { ACTION_KEY, ACTION_LABEL, type Draft } from "../lib/qc";
+import { HARD_REJECTS, RATING_SCALE, SUBMIT_CHECKS, TARGET_RATING } from "@hsa/shared/rules";
+import { ACTION_KEY, ACTION_LABEL, CHECK_KEY, missingChecks, toggleCheck, type Draft } from "../lib/qc";
 import { useClipUrl } from "../lib/clip-url";
 import { createLogger } from "../lib/log";
 import { supabase } from "../lib/supabase";
@@ -68,7 +68,9 @@ export function ClipCard({ clip, draft, igUrl, local, canQc, focused, large, onF
   // owner without the file: the server refuses QC until the pipeline re-created it here
   const preparing = local && !clip.local_name && (clip.qc_status === "pending" || clip.qc_status === "approved");
   const disabled = reviewed || !canQc || preparing;
-  const needRemark = draft.pending !== null && draft.remark.trim() === "";
+  const lowRating = draft.rating !== null && draft.rating < TARGET_RATING;
+  const needRemark = draft.pending !== null && draft.remark.trim() === "" && (draft.pending !== "approve" || lowRating);
+  const needChecks = draft.pending === "approve" && missingChecks(draft.checks).length > 0;
   const { url, error, errorCode, loading } = useClipUrl(clip.hotel_id, clip.local_name, local && Boolean(focused), clip.id);
   const missing = local && errorCode === "NOT_DOWNLOADED";
   useEffect(() => {
@@ -156,12 +158,28 @@ export function ClipCard({ clip, draft, igUrl, local, canQc, focused, large, onF
         <p className="mt-0.5 text-[11px] text-slate-500" data-testid="rating-meaning">{draft.rating}: {RATING_SCALE[draft.rating]}</p>
       )}
 
+      <div className={cn("mt-1.5 rounded border px-1.5 py-1", needChecks ? "border-rose-500" : "border-slate-200")} role="group" aria-label="Submission checks">
+        {SUBMIT_CHECKS.map((c) => (
+          <label key={c.code} className="flex items-center gap-1.5 text-[11px]" title={`${c.label} (${CHECK_KEY[c.code]})`}>
+            <input
+              type="checkbox"
+              data-testid={`check-${c.code}`}
+              disabled={disabled}
+              checked={draft.checks.includes(c.code)}
+              onChange={() => onPatch({ checks: toggleCheck(draft.checks, c.code) })}
+            />
+            {c.label}
+            <span className="ml-auto text-slate-400">{CHECK_KEY[c.code]}</span>
+          </label>
+        ))}
+      </div>
+
       <Textarea
         id={`remark-${clip.id}`}
         data-testid="qc-remark"
         rows={large ? 3 : 2}
         disabled={disabled}
-        placeholder={draft.pending ? "Remark required..." : "Remark (required for edit / reject)"}
+        placeholder={needRemark ? "Remark required..." : "Remark (required for edit / reject)"}
         value={draft.remark}
         aria-invalid={needRemark}
         className={cn("mt-1.5", needRemark && "border-rose-500")}

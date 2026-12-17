@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { categoryBySlug } from "@hsa/shared/rules";
 import { useAuth } from "../lib/auth";
 import { reviewQueue, type QueueItem } from "../lib/data";
-import { useDrafts, useQcHotkeys } from "../lib/qc";
+import { toggleCheck, useDrafts, useQcHotkeys } from "../lib/qc";
 import { useQcAct } from "../lib/use-qc-act";
 import { useResource } from "../lib/use-resource";
 import type { QcClip } from "../lib/types";
@@ -46,6 +46,7 @@ export function ReviewPage() {
   useQcHotkeys({
     onAction: (a) => current && void act(current, a),
     onRating: (n) => current && patch(current, { rating: get(current).rating === n ? null : n }),
+    onCheck: (c) => current && patch(current, { checks: toggleCheck(get(current).checks, c) }),
     onNext: () => rotate(1),
     onPrev: () => rotate(-1),
   });
@@ -59,7 +60,7 @@ export function ReviewPage() {
       <div className="flex items-center gap-2">
         <h1 className="text-sm font-semibold">Review queue</h1>
         <Badge tone="blue" data-testid="remaining">{remaining} pending</Badge>
-        <span className="ml-auto hidden text-[11px] text-slate-400 sm:inline">A approve · E edit · R reject · 1-5 rate · J/K skip</span>
+        <span className="ml-auto hidden text-[11px] text-slate-400 sm:inline">A approve · E edit · R reject · 1-5 rate · H/I/M checks · J/K skip</span>
       </div>
       <p className="text-[11px] text-slate-500">Your hotels only: clips are played from this computer's working folder.</p>
       {current ? (

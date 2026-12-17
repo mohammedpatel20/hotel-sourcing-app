@@ -258,9 +258,14 @@ describe("QC", () => {
     const { data: reel } = await A.db.from("reels").insert({ hotel_id: hotelA, ig_code: `a3${tag}`, ig_url: "https://x/3", scout_category: "Rooms", picked: true, pick_rank: 1 }).select("id").single();
     const ins = await A.db.from("clips").insert({ hotel_id: hotelA, reel_id: reel!.id, category: "Rooms", slot: 1, local_name: "r1.mp4" }).select("id").single();
     expect(ins.error).toBeNull();
-    const ok = await admin.rpc("web_apply_qc_action", { p_clip_id: ins.data!.id, p_action: "approve", p_rating: 5 });
+    const args = { p_clip_id: ins.data!.id, p_action: "approve", p_rating: 5 };
+    // the three submission checks are required to approve; unknown codes do not count
+    for (const p_checks of [undefined, null, ["right_hotel", "ig_handle"], ["right_hotel", "ig_handle", "bogus"]]) {
+      expect((await admin.rpc("web_apply_qc_action", { ...args, p_checks })).error?.code).toBe("22023");
+    }
+    const ok = await admin.rpc("web_apply_qc_action", { ...args, p_checks: ["video_match", "right_hotel", "ig_handle", "ig_handle"] });
     expect(ok.error).toBeNull();
-    expect((ok.data as { clip: { qc_status: string } }).clip.qc_status).toBe("approved");
+    expect((ok.data as { clip: object }).clip).toMatchObject({ qc_status: "approved", checks: ["right_hotel", "ig_handle", "video_match"] });
   });
 });
 

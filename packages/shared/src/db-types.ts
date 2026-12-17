@@ -79,6 +79,7 @@ export type Database = {
       clips: {
         Row: {
           category: string
+          checks: string[]
           created_at: string
           crf: number | null
           cuts: Json
@@ -106,6 +107,7 @@ export type Database = {
         }
         Insert: {
           category: string
+          checks?: string[]
           created_at?: string
           crf?: number | null
           cuts?: Json
@@ -133,6 +135,7 @@ export type Database = {
         }
         Update: {
           category?: string
+          checks?: string[]
           created_at?: string
           crf?: number | null
           cuts?: Json
@@ -568,6 +571,7 @@ export type Database = {
       clips_current: {
         Row: {
           category: string | null
+          checks: string[] | null
           created_at: string | null
           crf: number | null
           cuts: Json | null
@@ -947,10 +951,12 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      submit_checks: { Args: never; Returns: string[] }
       touch_job: { Args: { p_id: string; p_worker: string }; Returns: boolean }
       web_apply_qc_action: {
         Args: {
           p_action: string
+          p_checks?: string[]
           p_clip_id: string
           p_rating?: number
           p_reject_code?: string

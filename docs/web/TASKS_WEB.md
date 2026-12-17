@@ -21,7 +21,7 @@ DB CONTRACT the web app is written against (names are fixed; add more if needed 
   - `web_claim_job(p_worker uuid, p_types text[])` -> setof jobs: oldest due queued job of caller-owned hotels with type in p_types; skips IG types (`list_reels`,`download_reel`) while the caller's worker `ig_paused_until > now()`.
   - `web_complete_job(p_id uuid, p_worker uuid)`, `web_fail_job(p_id uuid, p_worker uuid, p_error text, p_retry_delay_seconds int default 30, p_retry boolean default true, p_permanent boolean default false)`, `web_touch_job(p_id uuid, p_worker uuid) returns boolean` — same semantics as MVP complete_job/fail_job/touch_job (incl. check_hotel_complete, slot_unfilled), plus owner check.
   - `web_requeue_stale(p_timeout interval default '2 minutes')` -> int (caller's hotels only).
-  - `web_apply_qc_action(p_clip_id uuid, p_action text, p_rating int, p_remark text, p_reject_code text)` -> jsonb, same as MVP apply_qc_action; allowed for hotel owner or admin.
+  - `web_apply_qc_action(p_clip_id uuid, p_action text, p_rating int, p_remark text, p_reject_code text, p_checks text[])` -> jsonb, same as MVP apply_qc_action; allowed for hotel owner or admin.
   - `web_worker_heartbeat(p_worker uuid, p_browser text, p_ext_version text, p_app_version text, p_ig_status text)` -> workers (upsert, own row).
   - `web_ig_take_budget(p_worker uuid, p_n int default 1)` -> boolean (per user per day across their workers).
   - `web_ig_pause(p_until timestamptz, p_status text)` -> void (all caller's workers).

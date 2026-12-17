@@ -3,7 +3,7 @@ import { useCallback } from "react";
 import { HARD_REJECTS, TARGET_RATING } from "@hsa/shared/rules";
 import type { QcAction } from "@hsa/shared/schemas";
 import { applyQcAction, ConflictError } from "./data";
-import { ACTION_LABEL, type Draft } from "./qc";
+import { ACTION_LABEL, missingChecks, type Draft } from "./qc";
 import type { QcClip } from "./types";
 
 interface Toasts { success(t: string): void; error(t: string): void }
@@ -23,6 +23,12 @@ export function useQcAct(o: {
       const d = get(clip);
       const remark = d.remark.trim();
       const reasonLabel = HARD_REJECTS.find((r) => r.code === d.rejectCode)?.label ?? "";
+      const missing = action === "approve" ? missingChecks(d.checks) : [];
+      if (missing.length) {
+        patch(clip, { pending: action });
+        toast.error(`Tick before approving: ${missing.map((c) => c.label).join(", ")}`);
+        return;
+      }
       const lowApprove = action === "approve" && d.rating !== null && d.rating < TARGET_RATING;
       const ok = (action === "approve" && !lowApprove) || remark || (action === "reject" && d.rejectCode);
       if (!ok) {
@@ -43,6 +49,7 @@ export function useQcAct(o: {
           action,
           rating: d.rating,
           remark: remark || (action === "reject" ? reasonLabel : "") || null,
+          checks: d.checks,
           rejectCode: action === "reject" && d.rejectCode ? d.rejectCode : null,
         });
         toast.success(`${ACTION_LABEL[action]}: ${clip.label}`);

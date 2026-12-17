@@ -55,6 +55,15 @@ function card(page: Page, clipId: string) {
   return page.locator(`[data-testid="clip-card"][data-clip-id="${clipId}"]`);
 }
 
+/** Approve is refused until the three submission checks are ticked. */
+async function approve(page: Page, clipId: string) {
+  const c = card(page, clipId);
+  await c.getByTestId("qc-approve").click();
+  await expect(c).toHaveAttribute("data-status", "pending");
+  for (const k of ["right_hotel", "ig_handle", "video_match"]) await c.getByTestId(`check-${k}`).check();
+  await c.getByTestId("qc-approve").click();
+}
+
 test.describe.serial("web app pipeline e2e", () => {
   let page: Page;
   let hotelA = "";
@@ -140,7 +149,7 @@ test.describe.serial("web app pipeline e2e", () => {
     qc.approved = byLen.filter((c) => c.id !== qc.edited && c.id !== qc.rejected).slice(0, 3).map((c) => c.id);
 
     for (const id of qc.approved) {
-      await card(page, id).getByTestId("qc-approve").click();
+      await approve(page, id);
       await expect(card(page, id)).toHaveAttribute("data-status", "approved");
     }
     // owner plays the local clip through the bridge (clip.read -> blob URL)
@@ -176,7 +185,7 @@ test.describe.serial("web app pipeline e2e", () => {
     // the UI shows the new versions (realtime/refresh) and the v2 can be approved
     await expect(card(page, v2!.id)).toBeVisible();
     await expect(card(page, v2!.id)).toContainText("v2");
-    await card(page, v2!.id).getByTestId("qc-approve").click();
+    await approve(page, v2!.id);
     await expect(card(page, v2!.id)).toHaveAttribute("data-status", "approved");
     qc.approved.push(v2!.id);
     await expect(page.getByTestId("approved-count")).toHaveText(`Approved ${qc.approved.length}/10`);
@@ -209,11 +218,12 @@ test.describe.serial("web app pipeline e2e", () => {
     expect(call.files.map((f) => f.to)).toEqual(expected);
 
     const lines = call.csv.trim().split("\n");
-    expect(lines[0]).toBe("hotel_id,hotel_name,city,country,ig_links,file_paths,exported_at");
-    expect(lines).toHaveLength(2);
-    expect(lines[1]).toContain(`${A.portalId},${A.name},Lisbon,Portugal,`);
-    for (const f of expected) expect(lines[1]).toContain(`${A.portalId} - ${A.name}/${f}`);
-    expect(lines[1]).toContain("https://www.instagram.com/reel/");
+    expect(lines[0]).toBe("hotel_id,hotel_name,city,country,file_name,reel_url,category,right_hotel,ig_handle,video_match,rating,notes,exported_at");
+    expect(lines).toHaveLength(expected.length + 1); // one row per clip
+    expected.forEach((f, k) => {
+      expect(lines[k + 1]).toContain(`${A.portalId},${A.name},Lisbon,Portugal,${f},https://www.instagram.com/reel/`);
+      expect(lines[k + 1]).toContain(",yes,yes,yes,");
+    });
 
     expect(await mockCalls(page, "hotel.cleanupRaw")).toHaveLength(1);
     const { data: reels } = await service().from("reels").select("raw_local").eq("hotel_id", hotelA);
@@ -320,7 +330,7 @@ test.describe.serial("web app pipeline e2e", () => {
       await expect(card(p2, target.id).getByTestId("clip-video")).toBeVisible();
       const toApprove = live.filter((c) => c.qc_status === "pending").slice(0, 2).map((c) => c.id);
       for (const id of toApprove) {
-        await card(p2, id).getByTestId("qc-approve").click();
+        await approve(p2, id);
         await expect(card(p2, id)).toHaveAttribute("data-status", "approved");
       }
 
