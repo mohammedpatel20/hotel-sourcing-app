@@ -9,8 +9,8 @@ export const LOGGED_OUT_RETRY_MS = 5 * 60 * 1000;
 
 /** Job types that drive Instagram pages (budgeted, paused by the breaker). */
 export const IG_TYPES: readonly JobType[] = ["find_account", "list_reels", "download_reel"];
-/** Job types that need the local folder. */
-export const FOLDER_TYPES: readonly JobType[] = ["download_reel", "inspect_and_cut", "revise_clip", "export_hotel"];
+/** Job types that need the user's chosen folder. Everything else works in the extension's own storage on this computer. */
+export const FOLDER_TYPES: readonly JobType[] = ["export_hotel"];
 export const ALL_TYPES: readonly JobType[] = ["find_account", "list_reels", "scout_reels", "download_reel", "inspect_and_cut", "revise_clip", "export_hotel"];
 
 export function isBreakerCode(code: BridgeErrorCode): code is "IG_CHALLENGE" | "IG_RATE_LIMITED" {
@@ -42,16 +42,14 @@ export function igUsable(r: Readiness, now: number): boolean {
 export function claimableTypes(r: Readiness, now: number): JobType[] {
   if (!r.extension) return [];
   const ig = igUsable(r, now);
-  // Ticket rule: IG types need IG usable AND the folder (downloads land there; no point listing without it).
-  return ALL_TYPES.filter((t) => (IG_TYPES.includes(t) ? ig && r.folderReady : r.folderReady || !FOLDER_TYPES.includes(t)));
+  return ALL_TYPES.filter((t) => (ig || !IG_TYPES.includes(t)) && (r.folderReady || !FOLDER_TYPES.includes(t)));
 }
 
-export type PipelineState = "idle" | "running" | "paused-ig" | "no-extension" | "no-folder" | "error";
+export type PipelineState = "idle" | "running" | "paused-ig" | "no-extension" | "error";
 
 /** Status shown in the UI while the loop runs: the most blocking missing prerequisite first. */
 export function readinessState(r: Readiness, now: number): PipelineState {
   if (!r.extension) return "no-extension";
-  if (!r.folderReady) return "no-folder";
   if (!igUsable(r, now)) return "paused-ig";
   return "running";
 }

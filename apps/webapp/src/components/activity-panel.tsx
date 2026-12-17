@@ -27,10 +27,10 @@ export function ActivityPanel({ onClose }: { onClose(): void }) {
   }, [onClose]);
   const shown = [...items].reverse().filter((e) => !errorsOnly || e.level === "warn" || e.level === "error");
   return (
-    <div className="fixed inset-x-0 bottom-10 z-30 mx-auto max-w-[1800px] px-3" data-testid="activity-panel">
+    <div className="fixed inset-x-0 bottom-12 z-30 mx-auto max-w-[1800px] px-3" data-testid="activity-panel">
       <div className="rounded-t-lg border border-b-0 border-slate-300 bg-white shadow-lg">
         <div className="flex items-center gap-2 border-b border-slate-200 px-3 py-1.5 text-xs">
-          <span className="font-semibold">Activity in this browser</span>
+          <span className="font-semibold">Technical details</span>
           <span className="text-slate-500">newest first · {items.length} entries · extension details are in its side panel</span>
           <label className="ml-auto flex cursor-pointer items-center gap-1 text-slate-600">
             <input type="checkbox" checked={errorsOnly} onChange={(e) => setErrorsOnly(e.target.checked)} /> warnings/errors only
@@ -39,7 +39,7 @@ export function ActivityPanel({ onClose }: { onClose(): void }) {
           <Button size="sm" variant="ghost" onClick={onClose} aria-label="Close activity">✕</Button>
         </div>
         <ol className="max-h-[40vh] overflow-auto px-3 py-1 font-mono text-[11px] leading-snug">
-          {shown.length === 0 && <li className="py-2 text-slate-400">Nothing yet. Start processing or run a step on the Hotels page.</li>}
+          {shown.length === 0 && <li className="py-2 text-slate-400">Nothing yet.</li>}
           {shown.map((e) => (
             <li key={e.id} className="border-b border-slate-100 py-1 last:border-0">
               <span className="mr-2 text-slate-400">{new Date(e.time).toLocaleTimeString()}</span>

@@ -30,8 +30,9 @@ export function classifyIgResponse(r: IgFetchResult): BridgeFailure | null {
   if (r.status === 429 || /please wait a few minutes|feedback_required|"spam":\s*true|rate.?limit/i.test(head)) {
     return fail("IG_RATE_LIMITED", `instagram rate limited (${r.status})`);
   }
-  // Instagram answers API calls from a session it does not accept with 404 + its logged-out HTML page.
-  if (r.status === 401 || /^\/accounts\/login/.test(path) || /login_required|"require_login":\s*true|class="[^"]*\bnot-logged-in\b/.test(head)) {
+  // A 404 page marked "not-logged-in" is ambiguous (ended session, or a retired endpoint): treated as 404, then the
+  // controller opens the page itself, where a login form settles it.
+  if (r.status === 401 || /^\/accounts\/login/.test(path) || /login_required|"require_login":\s*true/.test(head)) {
     return fail("IG_LOGGED_OUT", `instagram session not logged in (${r.status})`);
   }
   if (r.status === 404) return fail("IG_NOT_FOUND", "instagram returned 404");
@@ -176,6 +177,39 @@ export function parseProfileHtml(html: string, username: string): ParsedProfile 
   return { userId: idMatch?.[1] ?? idMatch?.[2] ?? null, profile: { ...parsed.data, reelCount: null, recentCaptions: [] } };
 }
 
+const RESERVED = new Set(["explore", "reels", "reel", "p", "direct", "stories", "accounts", "about", "legal", "web"]);
+/** Accounts read from Instagram's search box: link "/handle/", text "handle\nFull name • 12.3K followers". */
+export function candidatesFromSearchLinks(links: { href: string; text: string; verified: boolean }[]): IgCandidate[] {
+  const out: IgCandidate[] = [];
+  for (const { href, text, verified } of links) {
+    const username = href.match(/^\/([\w.]+)\/$/)?.[1];
+    if (!username || RESERVED.has(username.toLowerCase()) || out.some((c) => c.username === username)) continue;
+    const rest = text.split(/\n+/).map((t) => t.trim()).filter((t) => t && t !== username && t !== "Verified").join(" • ");
+    const followers = rest.match(/([\d.,]+\s*[KkMm]?)\s+followers/i)?.[1];
+    const c = IgCandidate.safeParse({
+      username, fullName: rest.split("•")[0]?.trim() || null, isVerified: verified,
+      followers: followers ? parseCount(followers) : null, bio: null, externalUrl: null, isPrivate: false,
+    });
+    if (c.success) out.push(c.data);
+  }
+  return out;
+}
+
+/** The open profile page: the tab title carries "Name (@handle)" in every language. */
+export function parseProfilePage(p: { title: string; header: string; html: string }, username: string): ParsedProfile {
+  const m = p.title.match(/^(?:\(\d+\)\s*)?(.*?)\s*\(@([A-Za-z0-9._]+)\)/);
+  if (!m || m[2]!.toLowerCase() !== username.toLowerCase()) {
+    if (/isn(?:'|’)t available|page not found/i.test(`${p.title} ${p.header}`)) throw fail("IG_NOT_FOUND", "instagram account not found");
+    throw fail("PARSE_FAILED", "profile page did not load");
+  }
+  const followers = p.header.match(/([\d.,]+\s*[KkMm]?)\s+followers/i)?.[1];
+  const profile = IgCandidate.parse({
+    username: m[2], fullName: m[1]?.trim() || null, isVerified: false, followers: followers ? parseCount(followers) : null,
+    bio: null, externalUrl: null, isPrivate: /this account is private/i.test(p.header),
+  });
+  return { userId: p.html.match(/\d+/)?.[0] ?? null, profile: { ...profile, reelCount: null, recentCaptions: [] } };
+}
+
 // ---------- reels ----------
 export function reelFromMedia(m: Json): IgReel | null {
   const code = str(m.code) ?? str(m.shortcode);
@@ -213,14 +247,14 @@ export function parseClipsPage(j: Json): ClipsPage {
 }
 
 /** Fallback: reel codes collected from the profile's Reels grid (port of ig_reels_grid_label.js). */
-export function reelsFromGridHrefs(hrefs: string[], limit: number): IgReel[] {
+export function reelsFromGridHrefs(links: { href: string; cover: string | null }[], limit: number): IgReel[] {
   const seen = new Set<string>();
   const out: IgReel[] = [];
-  for (const h of hrefs) {
-    const code = h.match(/\/(?:reel|reels|p)\/([\w-]+)/)?.[1];
+  for (const { href, cover } of links) {
+    const code = href.match(/\/(?:reel|reels|p)\/([\w-]+)/)?.[1];
     if (!code || seen.has(code) || !CODE_RE.test(code)) continue;
     seen.add(code);
-    out.push({ code, url: `https://www.instagram.com/reel/${code}/`, coverUrl: null, caption: null, durationS: null, takenAt: null, views: null });
+    out.push({ code, url: `https://www.instagram.com/reel/${code}/`, coverUrl: cover, caption: null, durationS: null, takenAt: null, views: null });
     if (out.length >= limit) break;
   }
   return out;

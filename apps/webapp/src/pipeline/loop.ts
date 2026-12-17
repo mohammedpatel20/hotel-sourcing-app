@@ -21,7 +21,7 @@ export const POLL_MS = 2_000;
 export const WORKER_HEARTBEAT_MS = 20_000;
 export const TOUCH_MS = 30_000;
 export const REQUEUE_MS = 60_000;
-export const HELLO_MS = 15_000;
+export const HELLO_MS = 5_000;
 export const STALE_TIMEOUT = "2 minutes";
 /** Idle sweep for clip files missing on this computer (reassigned hotels): at most this often when nothing is found. */
 export const MATERIALIZE_MS = 30_000;
@@ -149,7 +149,6 @@ export class PipelineRunner {
     const state: PipelineState = ready === "running" && this.lastError ? "error" : ready;
     let message: string | null = null;
     if (state === "paused-ig") message = readiness.igLoggedIn === false ? "Instagram logged out in this browser" : `Instagram paused (${this.ig.reason ?? "breaker"}) until ${new Date(readiness.igPausedUntil).toLocaleTimeString()}`;
-    else if (state === "no-folder") message = "Choose a folder in the extension settings";
     else if (state === "no-extension") message = "Extension not reachable";
     else if (state === "error") message = this.lastError;
     return { state, message, current: this.current, counts: { ...this.counts }, readiness, igReason: this.ig.reason, lastError: this.lastError };
@@ -175,6 +174,7 @@ export class PipelineRunner {
       const r = await this.d.bridge.call({ kind: "hello", appVersion: this.d.appVersion ?? "0.0.0" });
       if (!r.ok) throw new Error(`${r.error.code}: ${r.error.message}`);
       this.extVersion = r.result.extVersion;
+      if (this.readiness.igLoggedIn === false && r.result.igLoggedIn && this.ig.reason === "logged_out") this.ig.pausedUntil = 0; // logged in again
       this.readiness = { ...this.readiness, extension: true, folderReady: r.result.folderReady, igLoggedIn: r.result.igLoggedIn };
     } catch (err) {
       if (this.readiness.extension) this.log.warn({ err }, "extension not reachable");
@@ -230,7 +230,7 @@ export class PipelineRunner {
       this.changed();
     }
     if (!data) {
-      if (!this.idleLogged) { this.idleLogged = true; this.log.info("no queued jobs for your hotels right now (use Run on the Hotels page)"); }
+      if (!this.idleLogged) { this.idleLogged = true; this.log.info("nothing to do right now"); }
       return types.includes("download_reel") ? this.materialize() : false;
     }
     this.idleLogged = false;

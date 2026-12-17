@@ -9,7 +9,7 @@ import {
 import { isIgCdnUrl } from "../config";
 import { BridgeFailure, fail, toBridgeError } from "../errors";
 import { staleExportFiles } from "../lib/export-clean";
-import { countFiles, folderStatus, getDir, getFile, requireRoot, writeFile } from "../lib/folder";
+import { countFiles, findFile, folderStatus, getDir, requireRoot, syncClips, workRoot, writeFile } from "../lib/folder";
 import { OFFSCREEN_TARGET, type DownloadResult, type InternalResponse, type OffscreenMessage, type OffscreenOps } from "../lib/internal";
 import { createLogger, since } from "../log";
 
@@ -52,10 +52,8 @@ async function webcodecsH264(): Promise<boolean> {
 }
 
 async function rawFile(hotelId: string, code: string): Promise<File> {
-  const root = await requireRoot();
-  const fh = await getFile(root, paths.raw(hotelId, code), false);
-  const f = fh ? await fh.getFile() : null;
-  if (!f || f.size === 0) throw fail("NOT_DOWNLOADED", `raw reel ${code} not downloaded (or cleaned up)`);
+  const f = await findFile(paths.raw(hotelId, code));
+  if (!f) throw fail("NOT_DOWNLOADED", `raw reel ${code} not downloaded (or cleaned up)`);
   return f;
 }
 
@@ -70,22 +68,31 @@ async function describeRaw(f: File, code: string, alreadyPresent: boolean, fallb
   return { localName: `${code}.mp4`, sizeBytes: f.size, width: Math.round(width), height: Math.round(height), durationS, alreadyPresent };
 }
 
+let folderWasReady = false;
+/** Folder (re)connected: bring it up to date with the clips finished meanwhile. */
+async function copyMissingClips(): Promise<void> {
+  try {
+    const n = await syncClips();
+    if (n) log.info({ files: n }, "finished clips copied to your folder");
+  } catch (e) { log.warn({ err: e }, "copying clips to the folder failed"); }
+}
+
 // ---------- ops ----------
 async function status(): Promise<OffscreenOps["status"]["res"]> {
   const fs = await folderStatus();
+  if (fs.ready && !folderWasReady) void copyMissingClips();
+  folderWasReady = fs.ready;
   return { folderReady: fs.ready, folderName: fs.name, webcodecsH264: await webcodecsH264() };
 }
 
 async function rawStatus({ hotelId, code }: OffscreenOps["rawStatus"]["req"]): Promise<OffscreenOps["rawStatus"]["res"]> {
-  const root = await requireRoot();
-  const fh = await getFile(root, paths.raw(hotelId, code), false);
-  const f = fh ? await fh.getFile() : null;
-  if (!f || f.size === 0) return { present: false };
+  const f = await findFile(paths.raw(hotelId, code));
+  if (!f) return { present: false };
   return { present: true, ...(await describeRaw(f, code, true, { width: null, height: null, durationS: null })) };
 }
 
 async function downloadRaw(p: OffscreenOps["downloadRaw"]["req"]): Promise<DownloadResult> {
-  const root = await requireRoot();
+  const root = await workRoot();
   const t0 = performance.now();
   if (!isIgCdnUrl(p.url)) throw fail("BAD_REQUEST", "video URL is not an https Instagram CDN URL");
   const r = await fetchWithTimeout(p.url, CDN_TIMEOUT_MS);
@@ -132,7 +139,6 @@ async function inspect(req: Extract<BridgeRequest, { kind: "reel.inspect" }>): P
 
 async function cutClip(req: Extract<BridgeRequest, { kind: "clip.cut" }>): Promise<BridgeResult<"clip.cut">> {
   const f = await rawFile(req.hotelId, req.code);
-  const root = await requireRoot();
   const t0 = performance.now();
   const res = await need("cut")(f, { segments: req.segments });
   const clog = log.child({ hotelId: req.hotelId, clipId: req.clipId, code: req.code, version: req.version });
@@ -143,10 +149,13 @@ async function cutClip(req: Extract<BridgeRequest, { kind: "clip.cut" }>): Promi
     if (res.spec.failures.some((f) => f.startsWith("size"))) throw fail("SPEC_FAILED", `spec check failed: ${res.spec.failures.join("; ")}`);
   }
   const parts = paths.clip(req.hotelId, req.clipId, req.version);
-  const sizeBytes = await writeFile(root, parts, res.mp4);
+  const sizeBytes = await writeFile(await workRoot(), parts, res.mp4);
+  // Copy for the user's folder. Not connected right now: syncClips copies it as soon as the folder is back.
+  let inFolder = true;
+  try { await writeFile(await requireRoot(), parts, res.mp4); } catch (e) { inFolder = false; clog.warn({ err: e }, "clip not copied to your folder yet (folder not connected)"); }
   const sha256 = await need("sha256")(res.mp4);
   const posterJpegB64 = blobToB64(await res.posterJpeg.arrayBuffer());
-  clog.info({ sizeBytes, bitrateKbps: res.bitrateKbps, durationMs: since(t0) }, "clip encoded");
+  clog.info({ sizeBytes, inFolder, bitrateKbps: res.bitrateKbps, durationMs: since(t0) }, "clip encoded");
   return {
     localName: parts[2], sizeBytes, width: res.width, height: res.height, durationS: res.durationS,
     sha256, posterJpegB64, spec: res.spec, bitrateKbps: res.bitrateKbps,
@@ -154,10 +163,8 @@ async function cutClip(req: Extract<BridgeRequest, { kind: "clip.cut" }>): Promi
 }
 
 async function readClip(req: Extract<BridgeRequest, { kind: "clip.read" }>): Promise<BridgeResult<"clip.read">> {
-  const root = await requireRoot();
-  const fh = await getFile(root, ["clips", req.hotelId, req.localName], false);
-  if (!fh) throw fail("NOT_DOWNLOADED", `clip ${req.localName} not found in folder`);
-  const f = await fh.getFile();
+  const f = await findFile(["clips", req.hotelId, req.localName]);
+  if (!f) throw fail("NOT_DOWNLOADED", `clip ${req.localName} not found on this computer`);
   const end = Math.min(f.size, req.offset + req.length);
   const b64 = req.offset >= f.size ? "" : blobToB64(await f.slice(req.offset, end).arrayBuffer());
   return { b64, totalBytes: f.size, done: end >= f.size };
@@ -177,9 +184,9 @@ async function exportHotel(req: Extract<BridgeRequest, { kind: "hotel.export" }>
     if (stale.length) log.info({ hotelId: req.hotelId, removed: stale }, "stale export files removed");
   }
   for (const { from, to } of req.files) {
-    const fh = await getFile(root, ["clips", req.hotelId, from], false);
-    if (!fh) throw fail("NOT_DOWNLOADED", `clip ${from} not found in folder`);
-    await writeFile(root, [...dirParts, to], await fh.getFile());
+    const f = await findFile(["clips", req.hotelId, from]);
+    if (!f) throw fail("NOT_DOWNLOADED", `clip ${from} not found on this computer`);
+    await writeFile(root, [...dirParts, to], f);
     written.push(to);
   }
   await writeFile(root, [...dirParts, "submission.csv"], new Blob([req.csv], { type: "text/csv" }));
@@ -189,8 +196,7 @@ async function exportHotel(req: Extract<BridgeRequest, { kind: "hotel.export" }>
 }
 
 async function cleanupRaw(req: Extract<BridgeRequest, { kind: "hotel.cleanupRaw" }>): Promise<BridgeResult<"hotel.cleanupRaw">> {
-  const root = await requireRoot();
-  const rawDir = await getDir(root, ["raw"], false);
+  const rawDir = await getDir(await workRoot(), ["raw"], false);
   const dir = rawDir ? await getDir(rawDir, [req.hotelId], false) : null;
   if (!rawDir || !dir) return { deletedFiles: 0 };
   const deletedFiles = await countFiles(dir);

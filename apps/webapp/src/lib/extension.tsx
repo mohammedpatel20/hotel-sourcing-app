@@ -1,4 +1,4 @@
-// Extension status: `hello` on load and every 30 s; compared against app_meta (min/latest extension version).
+// Extension status: `hello` on load, when the page is shown again, every 3 s while something needs attention, else 10 s; compared against app_meta (min/latest extension version).
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { BridgeResult } from "@hsa/ig-bridge";
 import { APP_VERSION, getBridge, PROTOCOL_VERSION } from "./bridge";
@@ -8,6 +8,8 @@ import { compareVersions } from "./format";
 import type { AppMeta } from "./types";
 
 const log = createLogger("extension-status");
+/** Oldest extension this web app works with (own storage for clips, page fallbacks). */
+const NEEDS_EXT = "0.2.0";
 
 export type Hello = BridgeResult<"hello">;
 export interface ExtensionState {
@@ -58,9 +60,16 @@ export function ExtensionProvider({ children, signedIn }: { children: ReactNode;
 
   useEffect(() => {
     void refresh();
-    const t = setInterval(() => void refresh(), 30_000);
-    return () => clearInterval(t);
+    const onShow = () => { if (document.visibilityState === "visible") void refresh(); };
+    document.addEventListener("visibilitychange", onShow);
+    window.addEventListener("focus", onShow);
+    return () => { document.removeEventListener("visibilitychange", onShow); window.removeEventListener("focus", onShow); };
   }, [refresh]);
+  const allGood = state === "ok" && hello?.folderReady === true && hello.igLoggedIn !== false;
+  useEffect(() => {
+    const t = setInterval(() => void refresh(), allGood ? 10_000 : 3_000);
+    return () => clearInterval(t);
+  }, [refresh, allGood]);
 
   useEffect(() => {
     if (signedIn) void getAppMeta().then(setMeta);
@@ -77,7 +86,7 @@ export function ExtensionProvider({ children, signedIn }: { children: ReactNode;
   }, []);
 
   const ext = hello?.extVersion ?? null;
-  const tooOld = Boolean(hello && ((meta?.min_ext_version && ext && compareVersions(ext, meta.min_ext_version) < 0) || hello.protocol !== PROTOCOL_VERSION));
+  const tooOld = Boolean(hello && ((ext && compareVersions(ext, NEEDS_EXT) < 0) || (meta?.min_ext_version && ext && compareVersions(ext, meta.min_ext_version) < 0) || hello.protocol !== PROTOCOL_VERSION));
   const updateAvailable = Boolean(meta?.latest_ext_version && ext && compareVersions(ext, meta.latest_ext_version) < 0);
   const appTooOld = Boolean(meta?.min_app_version && compareVersions(APP_VERSION, meta.min_app_version) < 0);
 

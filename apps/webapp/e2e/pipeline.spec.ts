@@ -112,7 +112,7 @@ test.describe.serial("web app pipeline e2e", () => {
 
   test("Start processing runs the pipeline until clips reach QC", async () => {
     test.setTimeout(240_000);
-    await page.getByTestId("pipeline-toggle").click();
+    // importing started the work by itself
     await expect(page.getByTestId("status-bar")).toHaveAttribute("data-running", "true");
     await waitIdle([hotelA, hotelB], "pipeline to reach QC");
     for (const id of [hotelA, hotelB]) {
@@ -228,7 +228,7 @@ test.describe.serial("web app pipeline e2e", () => {
     expect(await mockCalls(page, "hotel.cleanupRaw")).toHaveLength(1);
     const { data: reels } = await service().from("reels").select("raw_local").eq("hotel_id", hotelA);
     expect((reels as { raw_local: boolean }[]).every((r) => !r.raw_local)).toBe(true);
-    await expect(page.locator('[data-testid="hotel-name"] ~ *').filter({ hasText: /exported/i }).first()).toBeVisible();
+    await expect(page.getByTestId("progress-line")).toContainText("Done.");
 
     await page.getByTestId("pipeline-toggle").click();
     await expect(page.getByTestId("status-bar")).toHaveAttribute("data-running", "false");

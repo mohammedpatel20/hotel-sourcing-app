@@ -6,6 +6,7 @@ import { BridgeFailure } from "../src/errors";
 import {
   classifyIgResponse, handleFromIgHref, igJson, parseClipsPage, parseCount, parseDashManifest, parseMediaInfo,
   parsePortalCards, parseProfileHtml, parseTopsearch, parseWebProfileInfo, pickBestEfgTrack, reelsFromGridHrefs, shortcodeToPk,
+  candidatesFromSearchLinks, parseProfilePage,
 } from "../src/ig/parse";
 
 const fx = (name: string) => readFileSync(join(__dirname, "fixtures", name), "utf8");
@@ -21,8 +22,8 @@ describe("classifyIgResponse / igJson", () => {
     expect(classifyIgResponse({ status: 429, url: "https://www.instagram.com/api/v1/x/", text: "" })?.code).toBe("IG_RATE_LIMITED");
     expect(classifyIgResponse({ status: 200, url: "https://www.instagram.com/accounts/login/?next=%2Fapi", text: "<html>" })?.code).toBe("IG_LOGGED_OUT");
     expect(classifyIgResponse({ status: 200, url: "https://www.instagram.com/challenge/action/AXG/", text: "<html>" })?.code).toBe("IG_CHALLENGE");
-    // logged-out session: Instagram answers API calls with 404 + its not-logged-in page (seen live 2026-12-11)
-    expect(classifyIgResponse({ status: 404, url: "https://www.instagram.com/api/v1/users/web_profile_info/", text: '<!DOCTYPE html> <html lang="None" class="no-js not-logged-in "> <head>' })?.code).toBe("IG_LOGGED_OUT");
+    // ambiguous (ended session or retired endpoint; seen live 2026-12-11): 404, the page itself decides
+    expect(classifyIgResponse({ status: 404, url: "https://www.instagram.com/api/v1/users/web_profile_info/", text: '<!DOCTYPE html> <html lang="None" class="no-js not-logged-in "> <head>' })?.code).toBe("IG_NOT_FOUND");
     expect(classifyIgResponse({ status: 404, url: "https://www.instagram.com/api/v1/x/", text: "<!DOCTYPE html><html class=\"_9dls\">" })?.code).toBe("IG_NOT_FOUND");
     expect(classifyIgResponse({ status: 400, url: "https://www.instagram.com/api/v1/x/", text: '{"message":"challenge_required","challenge":{"url":"/challenge/"},"status":"fail"}' })?.code).toBe("IG_CHALLENGE");
     expect(classifyIgResponse({ status: 400, url: "https://www.instagram.com/api/v1/x/", text: '{"message":"Please wait a few minutes before you try again.","status":"fail"}' })?.code).toBe("IG_RATE_LIMITED");
@@ -126,9 +127,27 @@ describe("reels", () => {
     expect(last).toEqual({ reels: [], nextMaxId: null, more: false });
   });
   it("grid fallback dedupes and limits", () => {
-    const r = reelsFromGridHrefs(["/azure_bay_resort/reel/AAA111/", "/reel/AAA111/", "/p/BBB222/", "/explore/", "/reel/CCC333/"], 2);
+    const r = reelsFromGridHrefs(["/azure_bay_resort/reel/AAA111/", "/reel/AAA111/", "/p/BBB222/", "/explore/", "/reel/CCC333/"].map((href) => ({ href, cover: "https://x.cdninstagram.com/a.jpg" })), 2);
+    expect(r[0]!.coverUrl).toBe("https://x.cdninstagram.com/a.jpg");
     expect(r.map((x) => x.code)).toEqual(["AAA111", "BBB222"]);
     expect(r[0]!.url).toBe("https://www.instagram.com/reel/AAA111/");
+  });
+});
+
+describe("page fallbacks", () => {
+  it("search box links -> candidates", () => {
+    const c = candidatesFromSearchLinks([
+      { href: "/hotelmi/", text: "hotelmi\nVerified\nHotel Mi Singapore • 12.3K followers", verified: true },
+      { href: "/explore/", text: "Explore", verified: false },
+      { href: "/hotelmi/", text: "hotelmi", verified: false },
+    ]);
+    expect(c).toEqual([expect.objectContaining({ username: "hotelmi", fullName: "Hotel Mi Singapore", followers: 12300, isVerified: true })]);
+  });
+  it("profile page title", () => {
+    const p = parseProfilePage({ title: "(2) Hotel Mi (@hotelmi) • Instagram photos and videos", header: "hotelmi\n1,234 followers", html: '"profile_id":"42"' }, "HotelMi");
+    expect(p).toMatchObject({ userId: "42", profile: { username: "hotelmi", fullName: "Hotel Mi", followers: 1234, isPrivate: false } });
+    expect(codeOf(() => parseProfilePage({ title: "Instagram", header: "Sorry, this page isn't available.", html: "" }, "x"))).toBe("IG_NOT_FOUND");
+    expect(codeOf(() => parseProfilePage({ title: "Instagram", header: "", html: "" }, "x"))).toBe("PARSE_FAILED");
   });
 });
 

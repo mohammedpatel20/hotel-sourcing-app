@@ -8,42 +8,43 @@
 </head>
 <body>
 <main>
-  <h1>Hotel Sourcing extension</h1>
-  <p class="muted">Version <span id="version"></span> · ID <code id="extid"></code></p>
+  <h1>Hotel Sourcing</h1>
+  <p id="summary" class="summary" data-testid="summary">Checking…</p>
 
   <section>
-    <h2>Local folder</h2>
-    <p>Raw reels, clips and exports are saved here: <code>raw/</code>, <code>clips/</code>, <code>export/</code>.</p>
-    <p>Status: <strong id="folder-status" data-testid="folder-status">checking…</strong></p>
-    <p class="muted">Processing engine sees it as: <strong id="engine-folder" data-testid="engine-folder">checking…</strong></p>
+    <h2>1. Folder for finished clips</h2>
+    <p><strong id="folder-status" data-testid="folder-status">checking…</strong></p>
+    <button id="regrant" data-testid="regrant-folder" hidden>Reconnect folder</button>
     <button id="pick" data-testid="pick-folder">Choose folder</button>
-    <button id="regrant" data-testid="regrant-folder" hidden>Re-grant access</button>
-    <p class="muted">Tip: when Chrome asks, choose “Allow on every visit” so the folder stays available.</p>
+    <p id="folder-tip" class="muted" hidden>When Chrome asks, pick <strong>“Allow on every visit”</strong>. With “Allow this time” Chrome disconnects the folder again later.</p>
   </section>
 
   <section>
-    <h2>Instagram</h2>
-    <p>The extension uses your own Instagram login in this Chrome profile, in one pinned background tab, at human pace.</p>
-    <p>Status: <strong id="ig-status" data-testid="ig-status">not checked yet</strong></p>
+    <h2>2. Instagram</h2>
+    <p><strong id="ig-status" data-testid="ig-status">not checked yet</strong></p>
     <button id="ig-login" data-testid="ig-login">Open Instagram to log in</button>
     <button id="ig-check" class="secondary" data-testid="ig-check">Check login</button>
+    <p class="muted">Uses your own login in one pinned Instagram tab. Please leave that tab open.</p>
   </section>
 
-  <section>
-    <h2>Client Portal</h2>
-    <p>Origin of the Client Portal (for “Import from Client Portal”). Chrome will ask to allow access to that site only.</p>
-    <form id="portal-form">
-      <input id="portal" type="url" placeholder="https://portal.example.com" required>
-      <button type="submit">Save</button>
-    </form>
-    <p id="portal-status" class="muted"></p>
-  </section>
+  <details data-testid="advanced">
+    <summary>Advanced</summary>
+    <section>
+      <h2>Client Portal</h2>
+      <p>Address of the Client Portal, for “Import from Client Portal”. Chrome will ask to allow access to that site only.</p>
+      <form id="portal-form">
+        <input id="portal" type="url" placeholder="https://portal.example.com" required>
+        <button type="submit">Save</button>
+      </form>
+      <p id="portal-status" class="muted"></p>
+    </section>
+    <section>
+      <h2>Technical details <button id="act-clear" class="secondary small">Clear</button></h2>
+      <p class="muted">Version <span id="version"></span> · ID <code id="extid"></code> · folder in engine: <strong id="engine-folder" data-testid="engine-folder">checking…</strong></p>
+      <ol id="activity" data-testid="activity" class="activity"><li class="muted">Nothing yet.</li></ol>
+    </section>
+  </details>
 </main>
-  <section>
-    <h2>Activity <button id="act-clear" class="secondary small">Clear</button></h2>
-    <p class="muted">Live log of what the extension is doing (Instagram requests, folder, video work, errors). Newest first.</p>
-    <ol id="activity" data-testid="activity" class="activity"><li class="muted">Nothing yet.</li></ol>
-  </section>
 <script type="module" src="settings.js"></script>
 </body>
 </html>

@@ -1,3 +1,7 @@
+// Two places for files:
+//  - work storage: the extension's own private disk space (OPFS). Always writable, no permission prompt, so processing
+//    never stops because Chrome dropped the folder permission. Raw reels live only here.
+//  - the user's chosen folder: gets a copy of every finished clip (clips/) and the exports (export/).
 // The user's chosen local folder: handle persisted in IndexedDB (extension origin), shared by the
 // settings page (picks it) and the offscreen document (uses it). Layout is fixed by @hsa/ig-bridge `paths`.
 import { fail } from "../errors";
@@ -63,6 +67,42 @@ export async function getFile(root: FileSystemDirectoryHandle, parts: readonly s
   const dir = await getDir(root, parts.slice(0, -1), create);
   if (!dir) return null;
   try { return await dir.getFileHandle(parts[parts.length - 1]!, { create }); } catch (e) { if (!create && isNotFound(e)) return null; throw e; }
+}
+
+/** The extension's private on-disk storage (same layout as the chosen folder). */
+export const workRoot = () => navigator.storage.getDirectory();
+
+async function readFrom(root: FileSystemDirectoryHandle, parts: readonly string[]): Promise<File | null> {
+  const f = await (await getFile(root, parts, false))?.getFile();
+  return f && f.size > 0 ? f : null;
+}
+
+/** A non-empty file from work storage, else from the chosen folder when it is accessible (files of older versions). */
+export async function findFile(parts: readonly string[]): Promise<File | null> {
+  const own = await readFrom(await workRoot(), parts);
+  if (own) return own;
+  const h = await loadFolderHandle();
+  return h && (await h.queryPermission({ mode: "readwrite" })) === "granted" ? readFrom(h, parts) : null;
+}
+
+/** Copy finished clips that are missing in the chosen folder (made while it was disconnected). Returns files copied. */
+export async function syncClips(): Promise<number> {
+  const root = await requireRoot();
+  const clips = await getDir(await workRoot(), ["clips"], false);
+  if (!clips) return 0;
+  let n = 0;
+  for await (const hotel of clips.values()) {
+    if (hotel.kind !== "directory") continue;
+    for await (const fh of (hotel as FileSystemDirectoryHandle).values()) {
+      if (fh.kind !== "file" || !fh.name.endsWith(".mp4")) continue; // skips Chrome's swap files
+      const parts = ["clips", hotel.name, fh.name];
+      const f = await (fh as FileSystemFileHandle).getFile();
+      if (!f.size || (await readFrom(root, parts))?.size === f.size) continue;
+      await writeFile(root, parts, f);
+      n++;
+    }
+  }
+  return n;
 }
 
 /** Write a Blob or stream atomically (Chrome writes to a swap file and commits on close). */

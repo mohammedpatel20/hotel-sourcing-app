@@ -15,6 +15,13 @@ export function countdown(iso: string, now = Date.now()): string {
 
 export const usd = (n: number | null | undefined) => (n == null ? "-" : `$${n.toFixed(2)}`);
 export const igHandle = (h: string) => h.replace(/^@/, "");
+const NOT_HANDLES = new Set(["p", "reel", "reels", "explore", "stories", "accounts", "direct"]);
+/** Instagram handle from "@name", "name" or a profile link; null when it is none of these. */
+export function parseIgHandle(input: string | null | undefined): string | null {
+  const t = input?.trim() ?? "";
+  const h = t.match(/^(?:https?:\/\/)?(?:www\.|m\.)?instagram\.com\/([^/?#\s]+)/i)?.[1] ?? t.replace(/^@/, "");
+  return /^[A-Za-z0-9_][A-Za-z0-9._]{0,29}$/.test(h) && !NOT_HANDLES.has(h.toLowerCase()) && !/^(www\.)?instagram\.com$/i.test(h) ? h : null;
+}
 
 /** Compare dotted versions: -1 a<b, 0 equal, 1 a>b. Non-numeric parts count as 0. */
 export function compareVersions(a: string, b: string): number {

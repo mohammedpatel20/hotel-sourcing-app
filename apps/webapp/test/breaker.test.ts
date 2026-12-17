@@ -27,9 +27,9 @@ describe("claimable types / status", () => {
     expect(claimableTypes({ ...ok, igLoggedIn: null }, NOW)).toHaveLength(7); // unknown = usable
     expect(claimableTypes({ ...ok, igPausedUntil: NOW - 1 }, NOW)).toHaveLength(7); // expired pause
   });
-  it("no folder: only scout", () => {
-    expect(claimableTypes({ ...ok, folderReady: false }, NOW)).toEqual(["scout_reels"]);
-    expect(readinessState({ ...ok, folderReady: false }, NOW)).toBe("no-folder");
+  it("no folder: everything except export", () => {
+    expect(claimableTypes({ ...ok, folderReady: false }, NOW)).toEqual(["find_account", "list_reels", "scout_reels", "download_reel", "inspect_and_cut", "revise_clip"]);
+    expect(readinessState({ ...ok, folderReady: false }, NOW)).toBe("running");
   });
   it("budget pause lasts until UTC midnight", () => {
     expect(secondsToUtcMidnight(NOW)).toBe(12 * 3600);

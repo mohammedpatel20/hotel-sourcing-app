@@ -177,7 +177,7 @@ export const paths = {
 /** Timeouts the web app should use per kind (ms). */
 export const TIMEOUT_MS: Record<BridgeKind, number> = {
   hello: 5_000, openSettings: 5_000,
-  "ig.search": 60_000, "ig.profile": 60_000, "ig.listReels": 180_000, "ig.coverSheet": 120_000,
-  "reel.download": 180_000, "reel.inspect": 120_000, "clip.cut": 300_000, "clip.read": 30_000,
+  "ig.search": 150_000, "ig.profile": 120_000, "ig.listReels": 240_000, "ig.coverSheet": 120_000,
+  "reel.download": 240_000, "reel.inspect": 120_000, "clip.cut": 300_000, "clip.read": 30_000,
   "hotel.export": 120_000, "hotel.cleanupRaw": 30_000, "portal.import": 60_000,
 };

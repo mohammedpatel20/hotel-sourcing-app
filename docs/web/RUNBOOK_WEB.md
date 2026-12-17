@@ -5,11 +5,11 @@ SQL below runs in the hosted project's **Supabase dashboard -> SQL editor** (as 
 
 ## Daily: start processing
 1. Chrome (the profile where the extension is installed and Instagram is logged in) -> open the web app, log in.
-2. Check the banners: none red. Settings shows extension connected, folder ready, Instagram logged in.
-3. Bottom status bar -> **Start**. It reads "Processing — keep this tab open".
+2. If something is shown at the top, press its button (log in to Instagram, reconnect folder...). Nothing shown = all good.
+3. Bottom line -> **Start** (it stays on across reloads, and adding a hotel starts it too). The line always says what is happening now; each hotel shows its step, one sentence and its next button.
 4. **Keep that tab open** (it may be in the background; don't close or discard it). Processing runs only while it is open, only one tab per user processes (a second tab waits). Laptop sleep pauses it; jobs that were running are re-queued automatically after a few minutes.
 5. Leave the pinned Instagram tab the extension opened alone (don't log out, don't navigate it).
-6. End of day: **Stop**, or just close the tab.
+6. End of day: **Pause**, or just close the tab.
 
 ## Instagram paused
 Shown as "Instagram paused (challenge|rate_limited) until HH:MM" and in Settings/worker card "IG resumes in".
@@ -23,9 +23,12 @@ Shown as "Instagram paused (challenge|rate_limited) until HH:MM" and in Settings
   (A browser that registers later starts at 300 again; re-run the update if the user adds a new Chrome profile/machine.)
 - "Instagram logged out in this browser": log in at instagram.com in the same Chrome profile; status clears on the next check (~15 s).
 
-## Folder permission lost (NO_FOLDER)
-Banner "no folder" / jobs waiting. Chrome dropped the folder permission (Chrome restart, "Allow this time" chosen, folder moved).
-- Web app -> **Open extension settings** -> **Re-grant access** (or **Choose folder** and pick the same folder). Choose **Allow on every visit**.
+## Instagram account not found
+The hotel says "Couldn't find the Instagram account" when the search gives nothing usable. Paste the account (@name or profile link) in the box on that hotel; work continues from there. Giving the account when adding the hotel skips the search.
+
+## Folder permission lost
+"Chrome disconnected your folder". Work continues in the extension's own storage; only the export waits.
+- Web app -> **Reconnect folder** -> in the panel **Reconnect folder**, choose **Allow on every visit**. Clips made meanwhile are copied in.
 - If the folder was moved/renamed: choose it at its new place. Files already there are reused (downloads are idempotent).
 - If the folder was deleted: choose a new empty folder; the affected hotels need their reels re-downloaded (retry their failed jobs on the Jobs page).
 

@@ -34,13 +34,13 @@ async function drain(type: string, handler: (j: never, c: never) => Promise<void
 }
 
 describe("find_account", () => {
-  it("search -> Finder (synthetic: IG hint) -> profile check -> listing + list_reels job", async () => {
-    const h = seedHotel(db);
+  it("search -> Finder (synthetic: first candidate) -> profile check -> listing + list_reels job", async () => {
+    const h = seedHotel(db, { ig_hint: null });
     const ctx = makeCtx(db, bridge);
     await handleFindAccount(job("find_account", { hotelId: h.id }), ctx);
     expect(bridge.calls.map((c) => c.kind)).toEqual(["ig.search", "ig.profile"]);
-    expect(hotelOf(h.id)).toMatchObject({ ig_handle: "hotelmi", ig_account_type: "hotel", status: "listing" });
-    expect(db.jobs("list_reels")[0]).toMatchObject({ payload: { hotelId: h.id, handle: "hotelmi", limit: 60 }, dedupe_key: `list_reels:${h.id}` });
+    expect(hotelOf(h.id)).toMatchObject({ ig_handle: "hotelmisingapore", ig_account_type: "hotel", status: "listing" });
+    expect(db.jobs("list_reels")[0]).toMatchObject({ payload: { hotelId: h.id, handle: "hotelmisingapore", limit: 60 }, dedupe_key: expect.stringMatching(`^list_reels:${h.id}:`) });
     const llm = ctx.events.find((e) => e.kind === "llm_call")!.data as Record<string, unknown>;
     expect(llm).toMatchObject({ agent: "finder", model: "claude-haiku-5-5", costUsd: 0, replay: true });
     expect(ctx.events.filter((e) => e.kind === "hotel_status").map((e) => (e.data as { to: string }).to)).toEqual(["finding", "listing"]);
@@ -52,6 +52,20 @@ describe("find_account", () => {
     await handleFindAccount(job("find_account", { hotelId: h.id }), makeCtx(db, bridge));
     expect(hotelOf(h.id)).toMatchObject({ status: "not_found", verdict: "not_found", ig_account_type: "none" });
     expect(db.jobs("list_reels")).toHaveLength(0);
+  });
+
+  it("account given as a link: profile check only, no search", async () => {
+    const h = seedHotel(db, { ig_hint: "https://www.instagram.com/hotelmi/?hl=en" });
+    await handleFindAccount(job("find_account", { hotelId: h.id }), makeCtx(db, bridge));
+    expect(bridge.calls.map((c) => c.kind)).toEqual(["ig.profile"]);
+    expect(hotelOf(h.id)).toMatchObject({ ig_handle: "hotelmi", status: "listing" });
+  });
+
+  it("search broken -> not_found at once (user is asked), no retry", async () => {
+    bridge.failNext("ig.search", "PARSE_FAILED", 2);
+    const h = seedHotel(db, { ig_hint: null });
+    await handleFindAccount(job("find_account", { hotelId: h.id }), makeCtx(db, bridge));
+    expect(hotelOf(h.id)).toMatchObject({ status: "not_found", ig_handle: null });
   });
 
   it("known account skips IG and Finder", async () => {

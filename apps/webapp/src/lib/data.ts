@@ -3,6 +3,7 @@ import { CATEGORIES, type CategorySlug, type SubmitCheck } from "@hsa/shared/rul
 import type { QcAction } from "@hsa/shared/schemas";
 import { check, DbError, supabase } from "./supabase";
 import { createLogger } from "./log";
+import type { OpenJob } from "./progress";
 import type { AppMeta, HotelListItem, Profile, QcClip, Role, WebClip, WebHotel, WebJob, WebReel, WorkerRow } from "./types";
 
 const log = createLogger("data");
@@ -168,6 +169,38 @@ export async function runStepOnHotels(hotels: HotelListItem[], step: RunStep, me
   }
   log.info({ step, queued, skipped: skipped.length }, "manual step queued");
   return { queued, skipped };
+}
+
+// ---------------- simple per-hotel actions ----------------
+/** Unfinished jobs (queued, running, failed), for the progress line of each hotel. */
+export async function listOpenJobs(hotelId?: string): Promise<OpenJob[]> {
+  let q = supabase.from("jobs").select("hotel_id, type, status, not_before, error").in("status", ["queued", "running", "failed"]).limit(5000);
+  if (hotelId) q = q.eq("hotel_id", hotelId);
+  return check(await q) as OpenJob[];
+}
+
+/** Queue the hotel from the first step (steps already done are skipped). */
+export async function startHotel(hotelId: string): Promise<void> {
+  check(await supabase.rpc("web_enqueue_job", { p_type: "find_account", p_payload: { hotelId } }));
+  log.info({ hotelId }, "hotel started");
+}
+
+/** Run waiting jobs now and requeue failed ones; nothing to run = start the hotel again. */
+export async function runNow(hotelId: string): Promise<void> {
+  const n = check(await supabase.rpc("web_run_now", { p_hotel_id: hotelId })) as number;
+  log.info({ hotelId, jobs: n }, "run now");
+  if (!n) await startHotel(hotelId);
+}
+
+/** The user tells us the account: reels of a previously used wrong account are dropped, then the hotel runs again. */
+export async function setHotelAccount(hotelId: string, handle: string): Promise<void> {
+  const before = check(await supabase.from("hotels").select("ig_handle").eq("id", hotelId).single()) as { ig_handle: string | null };
+  if (before.ig_handle && before.ig_handle.toLowerCase() !== handle.toLowerCase()) {
+    check(await supabase.from("reels").update({ discarded: true, discard_reason: "account_changed" }).eq("hotel_id", hotelId).eq("discarded", false));
+  }
+  check(await supabase.from("hotels").update({ ig_handle: handle, ig_account_type: "hotel", verdict: null, status: "finding" }).eq("id", hotelId));
+  log.info({ hotelId, handle }, "instagram account set by hand");
+  await runNow(hotelId);
 }
 
 // ---------------- team ----------------

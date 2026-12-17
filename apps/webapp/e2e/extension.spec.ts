@@ -42,14 +42,13 @@ test("extension loads with the fixed ID and the web app sees it connected, no fo
   await expect(ext.getByTestId("ext-state")).toHaveText("connected");
   await expect(ext).toContainText("extension"); // Mode row
   await expect(ext).toContainText(EXT_ID);
-  await expect(ext).toContainText("0.1.0");
+  await expect(ext).toContainText("0.2.0");
   const folder = page.getByTestId("settings-folder");
   await expect(folder).toContainText("No folder chosen.");
   await expect(folder.getByText("no", { exact: true })).toBeVisible();
-  await expect(page.getByTestId("banners")).toContainText("No working folder chosen in the extension.");
-  await expect(page.getByTestId("banners")).not.toContainText("Extension not detected");
-  // processing can start but stays blocked on the folder (no IG/folder jobs claimed)
-  await expect(page.getByTestId("status-bar")).toContainText(/Processing stopped|Start processing/);
+  await expect(page.getByTestId("banners")).toContainText("Choose the folder on your computer");
+  await expect(page.getByTestId("banners")).not.toContainText("extension is not answering");
+  await expect(page.getByTestId("status-bar")).toContainText("Press Start");
 
   // "Open extension settings" opens the side panel, or (when Chrome refuses without a gesture) the settings tab.
   // The side panel is not a Playwright page, so only the tab fallback is observable here.

@@ -26,7 +26,8 @@ const subscribeLoaded = (l: () => void) => {
 
 const IDLE_STATUS = {
   status: "idle", message: null, currentJob: null, counts: { done: 0, failed: 0, retried: 0 }, otherTab: false,
-} as const satisfies Pick<P.PipelineStatus, "status" | "message" | "currentJob" | "counts" | "otherTab">;
+  igPausedUntil: null, igReason: null, llmMode: "live",
+} as const satisfies Pick<P.PipelineStatus, "status" | "message" | "currentJob" | "counts" | "otherTab" | "igPausedUntil" | "igReason" | "llmMode">;
 const noopSubscribe = () => () => {};
 const getIdle = () => IDLE_STATUS;
 /** Same hook shape as P.usePipelineStatus (one useSyncExternalStore), so swapping it in after load keeps hook order. */
@@ -36,8 +37,13 @@ export interface UiPipelineStatus {
   /** loop active (any state but idle) */
   running: boolean;
   state: P.PipelineStatus["status"];
-  /** short text for the status bar, e.g. "Instagram paused ... · scout_reels · 1a2b3c4d" */
-  detail: string | null;
+  message: string | null;
+  job: { type: string; hotelId: string | null } | null;
+  /** ISO; null = not paused */
+  igPausedUntil: string | null;
+  igReason: string | null;
+  /** AI answers are placeholders (no key, or test setting) */
+  aiTestMode: boolean;
   otherTab: boolean;
   counts: P.PipelineStatus["counts"];
 }
@@ -46,9 +52,11 @@ export function useUiPipelineStatus(): UiPipelineStatus {
   const m = useSyncExternalStore(subscribeLoaded, () => mod, () => mod);
   useEffect(() => void loadPipeline(), []);
   const s = (m ? m.usePipelineStatus : useIdleStatus)();
-  const job = s.currentJob ? [s.currentJob.type, s.currentJob.hotelId?.slice(0, 8)].filter(Boolean).join(" · ") : "";
-  const detail = [s.otherTab ? "running in another tab" : "", s.message ?? "", job].filter(Boolean).join(" · ") || null;
-  return { running: s.status !== "idle", state: s.status, detail, otherTab: s.otherTab, counts: s.counts };
+  const running = s.status !== "idle";
+  return {
+    running, state: s.status, message: s.message, job: s.currentJob, igPausedUntil: s.igPausedUntil, igReason: s.igReason,
+    aiTestMode: import.meta.env.VITE_LLM_MODE === "replay" || (running && s.llmMode === "replay"), otherTab: s.otherTab, counts: s.counts,
+  };
 }
 
 export const startPipeline = async (userId: string) => (await loadPipeline()).startPipeline({ supabase, userId });

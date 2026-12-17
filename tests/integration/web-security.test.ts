@@ -129,6 +129,18 @@ describe("C1: MVP RPCs are admin-only for signed-in users", () => {
     expect(data?.status).toBe("failed");
   });
 
+  it("web_run_now: owner requeues own failed job, other users are refused", async () => {
+    await svc.from("jobs").update({ status: "failed", not_before: new Date(Date.now() + 3_600_000).toISOString() }).eq("id", jobA);
+    const denied = await B.db.rpc("web_run_now", { p_hotel_id: hotelA });
+    expect(denied.error?.code).toBe("42501");
+    const ok = await A.db.rpc("web_run_now", { p_hotel_id: hotelA });
+    expect(ok.error).toBeNull();
+    const { data: after } = await svc.from("jobs").select("status, not_before, attempts").eq("id", jobA).single();
+    expect(after).toMatchObject({ status: "queued", attempts: 0 });
+    expect(Date.parse(after!.not_before as string)).toBeLessThanOrEqual(Date.now() + 5_000);
+    await svc.from("jobs").update({ status: "failed" }).eq("id", jobA);
+  });
+
   it("raw SQL: web_* then retry_job in one transaction as a sourcer still fails", () => {
     const claims = JSON.stringify({ sub: A.id, role: "authenticated" });
     const r = psql(`begin;

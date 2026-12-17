@@ -53,8 +53,8 @@ export function SettingsPage() {
           {yesNo(h?.folderReady)}
         </div>
         <p className="mt-2 text-xs">{h?.folderName ? <>Folder: <span className="font-mono">{h.folderName}</span></> : "No folder chosen."}</p>
-        <p className="mt-1 text-[11px] text-slate-500">Raw reels, clips and exports live here (raw/, clips/, export/). Choose it in the extension's settings page.</p>
-        <Button size="sm" className="mt-2" data-testid="open-ext-settings" disabled={ext.state !== "ok"} onClick={() => void ext.openSettings()}>Open extension settings</Button>
+        <p className="mt-1 text-[11px] text-slate-500">Finished clips (clips/) and exports (export/) are saved here. If Chrome disconnects it, work continues and the clips are copied in when you reconnect.</p>
+        <Button size="sm" className="mt-2" data-testid="open-ext-settings" disabled={ext.state !== "ok"} onClick={() => void ext.openSettings()}>Open extension panel</Button>
       </section>
 
       <section className="rounded-lg border border-slate-200 bg-white p-3" data-testid="settings-ig">

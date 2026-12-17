@@ -1,7 +1,7 @@
 // Public pipeline API for the UI (WEB-FE uses only these exports).
 //   startPipeline({ supabase, userId, bridge? })  start the job loop in this tab (one runner per user across tabs)
 //   stopPipeline()                                stop after the current job
-//   usePipelineStatus()                           React hook: idle|running|paused-ig|no-extension|no-folder|error + job + counts
+//   usePipelineStatus()                           React hook: idle|running|paused-ig|no-extension|error + job + counts
 //   exportHotel(supabase, hotelId)                enqueue export_hotel (also exportHotel(hotelId) while the pipeline runs)
 import { useSyncExternalStore } from "react";
 import { APP_VERSION, getBridge, type Bridge } from "../lib/bridge";

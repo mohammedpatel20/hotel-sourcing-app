@@ -5,14 +5,16 @@ import { TOTAL_QUOTA } from "@hsa/shared/rules";
 import { useAuth } from "../lib/auth";
 import { getHotel, type HotelDetail } from "../lib/data";
 import { exportHotel } from "../lib/pipeline";
-import { igHandle, usd } from "../lib/format";
+import { useEngine, useNow } from "../lib/engine";
+import { igHandle } from "../lib/format";
+import { hotelProgress } from "../lib/progress";
 import { toggleCheck, useDrafts, useQcHotkeys, type Draft } from "../lib/qc";
 import { useQcAct } from "../lib/use-qc-act";
 import { useResource } from "../lib/use-resource";
 import { createLogger } from "../lib/log";
 import type { QcClip } from "../lib/types";
 import { ClipCard } from "../components/clip-card";
-import { StatusBadge, VerdictBadge } from "../components/badges";
+import { AccountForm, NextStep, ProgressLine, Steps } from "../components/hotel-progress";
 import { useToast } from "../components/toast";
 import { Badge, Button, ErrorText } from "../components/ui";
 
@@ -27,6 +29,8 @@ export function HotelDetailPage() {
   const { session, profile } = useAuth();
   const uid = session!.user.id;
   const toast = useToast();
+  const engine = useEngine();
+  const now = useNow();
   const { data, setData, error, loading, reload } = useResource(() => getHotel(id), [id], ["clips", "hotels", "jobs"]);
   const { get, patch } = useDrafts();
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -74,7 +78,8 @@ export function HotelDetailPage() {
     try {
       const jobId = await exportHotel(id);
       log.info({ hotelId: id, jobId, durationMs: Math.round(performance.now() - started) }, "export queued");
-      toast.success("Export queued. It runs while processing is on; files land in export/ of your working folder.");
+      toast.success("Export started. Files are saved in the export folder inside your chosen folder.");
+      await engine.start();
       void reload();
     } catch (e) {
       log.error({ hotelId: id, err: e }, "export failed");
@@ -91,33 +96,52 @@ export function HotelDetailPage() {
   const { hotel } = data;
   const approved = flat.filter((c) => c.qc_status === "approved").length;
   const pending = flat.filter((c) => c.qc_status === "pending").length;
-  const failed = data.jobs.filter((j) => j.status === "failed").length;
+
+  const p = hotelProgress(
+    { status: hotel.status, clips_pending: pending, clips_approved: approved, clips_total: flat.length },
+    data.jobs.filter((x) => x.status !== "done"),
+    { running: engine.running, folderReady: engine.folderReady }, now,
+  );
+  const showClips = flat.length > 0;
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
-        <Link to="/" aria-label="Back to hotels" className="text-slate-500 hover:text-slate-900">&larr;</Link>
-        <h1 className="text-sm font-semibold" data-testid="hotel-name">{hotel.name}</h1>
-        <span className="font-mono text-slate-500">{hotel.portal_id}</span>
-        <span className="text-slate-400">{[hotel.city, hotel.country].filter(Boolean).join(", ")}</span>
-        <VerdictBadge verdict={hotel.verdict} />
-        <StatusBadge status={hotel.status} />
-        {hotel.ig_handle && (
-          <a href={`https://www.instagram.com/${igHandle(hotel.ig_handle)}/`} target="_blank" rel="noreferrer" className="text-blue-700 hover:underline">@{igHandle(hotel.ig_handle)}</a>
-        )}
-        {failed > 0 && <Link to="/jobs"><Badge tone="red">{failed} failed jobs</Badge></Link>}
-        {!isOwner && <Badge tone="amber" data-testid="not-owner">QC on owner's computer</Badge>}
-        <span className="text-[11px] text-slate-500">LLM {usd(data.costUsd)}</span>
-        <span className="ml-auto tabular-nums" data-testid="approved-count">Approved {approved}/{TOTAL_QUOTA}</span>
+    <div className="space-y-3">
+      <div className="space-y-2 rounded-lg border border-slate-200 bg-white px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link to="/" aria-label="Back to hotels" className="text-slate-500 hover:text-slate-900">&larr; Hotels</Link>
+          <h1 className="text-base font-semibold" data-testid="hotel-name">{hotel.name}</h1>
+          <span className="text-xs text-slate-500">{[hotel.portal_id, hotel.city, hotel.country].filter(Boolean).join(" · ")}</span>
+          {hotel.ig_handle && (
+            <a href={`https://www.instagram.com/${igHandle(hotel.ig_handle)}/`} target="_blank" rel="noreferrer" className="text-xs text-blue-700 hover:underline">@{igHandle(hotel.ig_handle)}</a>
+          )}
+          {!isOwner && <Badge tone="amber" data-testid="not-owner">QC on owner's computer</Badge>}
+          {showClips && <span className="ml-auto text-[13px] tabular-nums" data-testid="approved-count">Approved {approved}/{TOTAL_QUOTA}</span>}
+          {isOwner && showClips && (
+            <Button data-testid="export-hotel" variant={pending ? "outline" : "default"} disabled={exporting || approved === 0} onClick={() => (pending === 0 || window.confirm(`${pending} clip(s) still pending review. Export the ${approved} approved clip(s) now?`)) && void onExport()}>
+              {exporting ? "Starting..." : "Export"}
+            </Button>
+          )}
+        </div>
+        <Steps p={p} />
         {isOwner && (
-          <Button size="sm" data-testid="export-hotel" disabled={exporting || approved === 0} onClick={() => (pending === 0 || window.confirm(`${pending} clip(s) still pending review. Export the ${approved} approved clip(s) now?`)) && void onExport()}>
-            {exporting ? "Queueing..." : "Export"}
-          </Button>
+          <div className="flex flex-wrap items-center gap-3">
+            <ProgressLine p={p} />
+            {p.action !== "export" && <NextStep hotelId={hotel.id} handle={hotel.ig_handle} p={p} onDone={() => void reload()} />}
+          </div>
         )}
-        <span className="hidden text-[11px] text-slate-400 lg:inline">A approve · E edit · R reject · 1-5 rate · H/I/M checks · J/K next/prev</span>
+        {p.error && (
+          <details className="text-xs text-slate-500"><summary className="cursor-pointer">Technical details</summary><p className="mt-1 break-words font-mono text-[11px]">{p.error}</p></details>
+        )}
+        {isOwner && !showClips && p.action !== "account" && (
+          <details className="text-xs text-slate-500">
+            <summary className="cursor-pointer">{hotel.ig_handle ? "Wrong Instagram account?" : "Know the Instagram account? Give it here"}</summary>
+            <div className="mt-2"><AccountForm hotelId={hotel.id} current={hotel.ig_handle} onDone={() => void reload()} /></div>
+          </details>
+        )}
+        {showClips && <p className="hidden text-[11px] text-slate-400 lg:block">Keys: A approve · E edit · R reject · 1-5 rate · H/I/M checks · J/K next/previous</p>}
       </div>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-6">
+      {showClips && <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-6">
         {data.categories.map((g) => {
           const empty = Math.max(0, g.quota - g.clips.length);
           return (
@@ -141,12 +165,12 @@ export function HotelDetailPage() {
                 />
               ))}
               {Array.from({ length: empty }, (_, i) => (
-                <div key={i} className="flex aspect-[9/16] max-h-[200px] w-full items-center justify-center rounded-lg border border-dashed border-slate-300 text-[11px] text-slate-400">Empty slot</div>
+                <div key={i} className="flex aspect-[9/16] max-h-[200px] w-full items-center justify-center rounded-lg border border-dashed border-slate-300 text-[11px] text-slate-400">{p.step <= 2 && p.tone !== "bad" ? "Video coming" : "No video"}</div>
               ))}
             </section>
           );
         })}
-      </div>
+      </div>}
     </div>
   );
 }

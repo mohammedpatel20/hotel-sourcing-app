@@ -80,7 +80,7 @@ async function handle(req: BridgeRequest, windowId?: number): Promise<unknown> {
     case "ig.profile": return igProfile(req.username);
     case "ig.listReels": return igListReels(req.username, req.limit);
     case "reel.download": {
-      const have = await offscreen("rawStatus", { hotelId: req.hotelId, code: req.code }); // NO_FOLDER before any IG work
+      const have = await offscreen("rawStatus", { hotelId: req.hotelId, code: req.code });
       if (have.present) { const { present: _p, ...r } = have; return r; }
       const v = await resolveVideo(req.code, log.child({ kind: req.kind, hotelId: req.hotelId, code: req.code }));
       return offscreen("downloadRaw", { hotelId: req.hotelId, code: req.code, url: v.track.url, width: v.width, height: v.height, durationS: v.durationS });

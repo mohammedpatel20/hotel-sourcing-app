@@ -18,3 +18,5 @@ button.small { padding: 1px 8px; font-size: 12px; margin-left: 8px; vertical-ali
 .activity .m { font-weight: 600; }
 .activity .d { display: block; color: var(--muted); }
 .activity li.warn .m { color: #d97706; } .activity li.error .m { color: #dc2626; }
+.summary { font-weight: 600; padding: 8px 12px; border-radius: 8px; background: var(--card); }
+summary { cursor: pointer; color: var(--muted); }

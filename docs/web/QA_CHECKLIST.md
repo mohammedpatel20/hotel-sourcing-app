@@ -15,13 +15,13 @@ Rules: use your own Instagram account (accepted), one real hotel only, stop at t
 - [ ] `chrome://extensions` -> Developer mode -> Load unpacked -> folder containing `manifest.json`.
 - [ ] Card shows ID `fohmobnmgijkpiplkbppnbhgdpdncook`, no red "Errors" button.
 - [ ] Web app Settings -> Extension: **connected**, version shown, H.264 encoding **yes**.
-- [ ] Banner "No working folder chosen" is shown (expected before step 2).
+- [ ] Banner "Choose the folder on your computer" is shown (expected before step 2).
 
 ## 2. Pick the folder
 - [ ] Settings -> "Open extension settings" opens the extension page.
 - [ ] Choose folder -> create `HotelSourcing` (Documents). Choose **Allow on every visit**.
-- [ ] Back in the web app (wait up to 30 s or "Check again"): Working folder **yes** + folder name; banner gone.
-- [ ] Restart Chrome -> folder still ready (or a "re-grant" button that works in one click).
+- [ ] Back in the web app (within seconds): Working folder **yes** + folder name; banner gone.
+- [ ] Restart Chrome -> folder still ready (or a "Reconnect folder" button that works in one click; downloads and cuts continue meanwhile).
 
 ## 3. Log into Instagram
 - [ ] Open https://www.instagram.com/ in the same Chrome profile and log in with your account.
@@ -29,7 +29,7 @@ Rules: use your own Instagram account (accepted), one real hotel only, stop at t
 
 ## 4. One real hotel, end to end
 - [ ] Hotels -> Import -> paste one line: `hotel_id,hotel_name,city,country,ig_hint` + a real hotel you know has reels (ig_hint optional). Result: Inserted 1.
-- [ ] Press **Start processing**. Status bar turns blue "Processing — keep this tab open". Keep the tab open (do not close or sleep the laptop).
+- [ ] Press **Start**. The bottom line says what is happening now. Keep the tab open (do not close or sleep the laptop).
 - [ ] A pinned background Instagram tab appears; actions are slow (3–6 s apart) — expected.
 - [ ] Hotel goes finding -> listing -> scouting -> sourcing -> reviewing (refresh Hotels). Right IG account found? (check the @handle link)
 - [ ] Folder: `raw/<hotelId>/*.mp4` appear, then `clips/<hotelId>/*_v1.mp4`.
@@ -57,7 +57,7 @@ Rules: use your own Instagram account (accepted), one real hotel only, stop at t
 
 ## 7. Pilot scale (plan W6.1 / W6.2, on the deployed Pages URL)
 Do this after 1–6 pass once. Two people (or you on two machines with two logins), each with their own Instagram account, folder and login.
-- [ ] Mac user A and Windows user B each import **their own** hotels (A: 2 hotels, B: 1 hotel = 3 total, different portal IDs) and press **Start processing** at the same time.
+- [ ] Mac user A and Windows user B each import **their own** hotels (A: 2 hotels, B: 1 hotel = 3 total, different portal IDs) and press **Start** at the same time.
 - [ ] Hotels page "Mine": each sees only their own hotels under Mine; "All" shows all 3 with the right owner.
 - [ ] Neither user's folder gets the other's files (`raw/`, `clips/` contain only own hotel IDs). Jobs page "my hotels" lists only own jobs.
 - [ ] B opens one of A's hotels: posters only, "QC on owner's computer", QC buttons disabled.

@@ -4,9 +4,10 @@ import Papa from "papaparse";
 import { HotelImportRow } from "@hsa/shared/schemas";
 import { getBridge } from "../lib/bridge";
 import { importHotels, type ImportRow } from "../lib/data";
+import { parseIgHandle } from "../lib/format";
 import { createLogger } from "../lib/log";
 import { useToast } from "./toast";
-import { Button, Dialog, Textarea } from "./ui";
+import { Button, Dialog, Input, Textarea } from "./ui";
 
 const log = createLogger("import");
 const PLACEHOLDER = "hotel_id,hotel_name,city,country,ig_hint\nH100,Example Hotel,Lisbon,Portugal,@example";
@@ -25,12 +26,15 @@ export function parseCsv(csv: string): { rows: ImportRow[]; errors: string[] } {
   return { rows, errors };
 }
 
+const EMPTY = { id: "", name: "", city: "", ig: "" };
+
 export function ImportDialog({ onDone }: { onDone: () => void }) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [csv, setCsv] = useState("");
   const [portalRows, setPortalRows] = useState<ImportRow[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [one, setOne] = useState(EMPTY);
   const [result, setResult] = useState<{ inserted: number; skipped: number; errors: string[] } | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -56,11 +60,19 @@ export function ImportDialog({ onDone }: { onDone: () => void }) {
       setResult({ ...r, errors });
       toast.success(`Imported ${r.inserted} hotel${r.inserted === 1 ? "" : "s"}`);
       onDone();
+      return true;
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Import failed");
     } finally {
       setBusy(false);
     }
+  }
+
+  async function addOne() {
+    const ig = one.ig.trim() ? parseIgHandle(one.ig) : null;
+    if (one.ig.trim() && !ig) return void toast.error("That is not an Instagram account. Use @name or a profile link.");
+    const ok = await submit([{ portalId: one.id.trim(), name: one.name.trim(), city: one.city.trim() || null, country: null, igHint: ig }], []);
+    if (ok) setOne(EMPTY);
   }
 
   async function fromPortal() {
@@ -90,9 +102,17 @@ export function ImportDialog({ onDone }: { onDone: () => void }) {
 
   return (
     <>
-      <Button size="sm" data-testid="import-open" onClick={() => setOpen(true)}>Import</Button>
-      <Dialog open={open} onClose={close} title="Import hotels" testId="import-dialog"
-        description="Paste CSV, upload or drop a .csv (columns: hotel_id, hotel_name, city, country, ig_hint), or read the Client Portal tab. New hotels are assigned to you and start processing.">
+      <Button data-testid="import-open" onClick={() => setOpen(true)}>Add hotels</Button>
+      <Dialog open={open} onClose={close} title="Add hotels" testId="import-dialog"
+        description="Work on new hotels starts right away.">
+        <form className="grid grid-cols-2 gap-2" data-testid="add-one" onSubmit={(e) => { e.preventDefault(); void addOne(); }}>
+          <Input aria-label="Hotel ID" data-testid="add-id" placeholder="Hotel ID, e.g. H035" value={one.id} onChange={(e) => setOne({ ...one, id: e.target.value })} />
+          <Input aria-label="Hotel name" data-testid="add-name" placeholder="Hotel name" value={one.name} onChange={(e) => setOne({ ...one, name: e.target.value })} />
+          <Input aria-label="City" data-testid="add-city" placeholder="City" value={one.city} onChange={(e) => setOne({ ...one, city: e.target.value })} />
+          <Input aria-label="Instagram account" data-testid="add-ig" placeholder="Instagram @name or link (recommended)" value={one.ig} onChange={(e) => setOne({ ...one, ig: e.target.value })} />
+          <Button type="submit" className="col-span-2" data-testid="add-submit" disabled={busy || !one.id.trim() || !one.name.trim()}>{busy ? "Adding..." : "Add this hotel"}</Button>
+        </form>
+        <p className="mb-1 mt-4 text-xs font-medium">Or many at once: paste or drop a CSV <span className="font-normal text-slate-500">(hotel_id, hotel_name, city, country, ig_hint)</span></p>
         <div
           data-testid="import-drop"
           data-dragging={dragging}
@@ -112,7 +132,7 @@ export function ImportDialog({ onDone }: { onDone: () => void }) {
             void loadFile(e.dataTransfer.files[0]);
           }}
         >
-          <Textarea aria-label="CSV" data-testid="import-csv" rows={8} className="font-mono" placeholder={`${PLACEHOLDER}\n\n(or drop a .csv file here)`} value={csv} onChange={(e) => setCsv(e.target.value)} />
+          <Textarea aria-label="CSV" data-testid="import-csv" rows={5} className="font-mono" placeholder={`${PLACEHOLDER}\n\n(or drop a .csv file here)`} value={csv} onChange={(e) => setCsv(e.target.value)} />
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <input

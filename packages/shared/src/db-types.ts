@@ -1141,6 +1141,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      web_run_now: { Args: { p_hotel_id: string }; Returns: number }
       web_touch_job: {
         Args: { p_id: string; p_worker: string }
         Returns: boolean

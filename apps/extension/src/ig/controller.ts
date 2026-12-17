@@ -7,9 +7,9 @@ import { BridgeFailure, fail } from "../errors";
 import { createLogger, since, type Logger } from "../log";
 import {
   igJson, parseClipsPage, parseMediaInfo, parseProfileHtml, parseTopsearch, parseWebProfileInfo, pickBestEfgTrack,
-  reelsFromGridHrefs, shortcodeToPk, classifyIgResponse, type IgFetchResult, type ParsedProfile, type VideoTrack,
+  reelsFromGridHrefs, shortcodeToPk, candidatesFromSearchLinks, parseProfilePage, classifyIgResponse, type IgFetchResult, type ParsedProfile, type VideoTrack,
 } from "./parse";
-import { pageCollectGrid, pageCollectVideoUrls, pageIgFetch, pageSessionState } from "./page";
+import { pageCollectGrid, pageCollectVideoUrls, pageIgFetch, pageProfile, pageSearchAccounts, pageSessionState } from "./page";
 
 const log = createLogger("ext-ig");
 const TAB_KEY = "igTabId";
@@ -129,8 +129,13 @@ export async function igLoginStatus(open: boolean): Promise<{ loggedIn: boolean 
   }
   // "Check login": one real API request, so a stale cookie without a working session is caught.
   const r = await exec(id, pageIgFetch, ["/api/v1/users/web_profile_info/?username=instagram", "GET", null], "MAIN");
-  const failure = classifyIgResponse(r);
-  const verified = r.status === 200 && !failure;
+  let failure = classifyIgResponse(r);
+  let verified = r.status === 200 && !failure;
+  if (!verified && (!failure || failure.code === "IG_NOT_FOUND")) {
+    // This endpoint is gone for the account; what the home page shows decides.
+    try { await navigate(`${IG_ORIGIN}/`, log); await sleep(1500); await checkSession(id); verified = true; failure = null; }
+    catch (e) { if (!(e instanceof BridgeFailure)) throw e; failure = e; }
+  }
   log.info({ status: r.status, verified }, "instagram session check");
   await setLoggedIn(verified || failure?.code !== "IG_LOGGED_OUT");
   return {
@@ -176,7 +181,32 @@ async function navigate(url: string, l: Logger): Promise<number> {
   return tabId;
 }
 
-const tripOnBreaker = (e: unknown) => e instanceof BridgeFailure && (e.code === "IG_CHALLENGE" || e.code === "IG_RATE_LIMITED" || e.code === "IG_LOGGED_OUT" || e.code === "IG_NOT_FOUND");
+/**
+ * Session-level failures stop everything. Any other failure of an internal endpoint (a 404 included: Instagram retires
+ * them per account) says nothing about the account or reel, so the page itself is read next.
+ */
+const sessionFailure = (e: unknown) => e instanceof BridgeFailure && (e.code === "IG_CHALLENGE" || e.code === "IG_RATE_LIMITED" || e.code === "IG_LOGGED_OUT");
+
+/**
+ * Read the current page; when the background tab yields nothing (Chrome freezes lazy loading in hidden tabs), show the
+ * tab for a moment, read again, then go back to the tab the user was on.
+ */
+async function readPage<T>(tabId: number, read: () => Promise<T>, empty: (r: T) => boolean): Promise<T> {
+  const first = await read();
+  const tab = await chrome.tabs.get(tabId);
+  if (!empty(first)) return first;
+  await checkSession(tabId); // nothing there because Instagram shows its login page?
+  if (tab.active) return first;
+  const [prev] = await chrome.tabs.query({ active: true, windowId: tab.windowId });
+  log.info("showing the Instagram tab for a moment to read it");
+  await chrome.tabs.update(tabId, { active: true });
+  try {
+    await sleep(1500);
+    return await read();
+  } finally {
+    if (prev?.id !== undefined) await chrome.tabs.update(prev.id, { active: true }).catch(() => undefined);
+  }
+}
 
 // ---------- kinds ----------
 /** Search endpoints, newest first. Instagram retires these from time to time (topsearch now 404s for many accounts). */
@@ -186,47 +216,59 @@ export const SEARCH_PATHS: ((q: string) => string)[] = [
   (q) => `/api/v1/users/search/?q=${q}&count=30`,
   (q) => `/web/search/topsearch/?context=blended&query=${q}`,
 ];
-/** Session-level failures stop the search; a 404 / unexpected shape just means "try the next endpoint". */
-const sessionFailure = (e: unknown) => e instanceof BridgeFailure && (e.code === "IG_CHALLENGE" || e.code === "IG_RATE_LIMITED" || e.code === "IG_LOGGED_OUT");
+/** Endpoint that answered last time: tried first, so a retired one costs a request only once per worker start. */
+let searchOk = 0;
 
 export async function igSearch(query: string): Promise<BridgeResult<"ig.search">> {
   const l = log.child({ kind: "ig.search" });
   const q = encodeURIComponent(query);
   const tried: string[] = [];
-  let allNotFound = true;
-  for (const path of SEARCH_PATHS) {
+  for (const path of [...SEARCH_PATHS.slice(searchOk), ...SEARCH_PATHS.slice(0, searchOk)]) {
     const endpoint = path("").split("?")[0]!;
     try {
       const r = await igFetch(path(q), l);
       const candidates = parseTopsearch(igJson(r));
       if (tried.length) l.info({ endpoint, tried }, "search worked on a fallback endpoint");
+      searchOk = SEARCH_PATHS.indexOf(path);
       return { candidates };
     } catch (e) {
       if (sessionFailure(e)) throw e;
-      const code = e instanceof BridgeFailure ? e.code : "ERROR";
-      if (code !== "IG_NOT_FOUND") allNotFound = false;
       tried.push(`${endpoint} -> ${e instanceof Error ? e.message : String(e)}`.slice(0, 160));
       l.warn({ err: e, endpoint }, "search endpoint failed, trying the next one");
     }
   }
-  // Retryable: a broken search endpoint is not the hotel's fault, and Instagram may serve it again later.
-  throw fail(allNotFound ? "IG_NOT_FOUND" : "PARSE_FAILED", `no instagram search endpoint worked: ${tried.join(" | ")}`, { retryable: true, retryAfterS: 600 });
+  // Every endpoint failed: use the search box like a person does.
+  l.info("using Instagram's own search box");
+  const tabId = await navigate(`${IG_ORIGIN}/explore/`, l);
+  const links = await paced("search box", () => readPage(tabId, () => exec(tabId, pageSearchAccounts, [query]), (x) => !x.length), l);
+  const candidates = candidatesFromSearchLinks(links);
+  l.info({ candidates: candidates.length }, "search box read");
+  if (!candidates.length) throw fail("PARSE_FAILED", `instagram search gave no accounts: ${tried.join(" | ")}`);
+  return { candidates };
 }
 
 const userIds = new Map<string, string>();
 
 async function fetchProfile(username: string, l: Logger): Promise<ParsedProfile> {
-  const r = await igFetch(`/api/v1/users/web_profile_info/?username=${encodeURIComponent(username)}`, l);
   let parsed: ParsedProfile;
   try {
-    parsed = parseWebProfileInfo(igJson(r));
+    parsed = parseWebProfileInfo(igJson(await igFetch(`/api/v1/users/web_profile_info/?username=${encodeURIComponent(username)}`, l)));
   } catch (e) {
-    if (tripOnBreaker(e)) throw e;
-    l.warn({ err: e }, "web_profile_info parse failed, falling back to profile HTML");
-    const h = await igFetch(`/${encodeURIComponent(username)}/`, l);
-    const f = classifyIgResponse(h);
-    if (f) throw f;
-    parsed = parseProfileHtml(h.text, username);
+    if (sessionFailure(e)) throw e;
+    l.warn({ err: e }, "web_profile_info failed, reading the profile HTML");
+    try {
+      const h = await igFetch(`/${encodeURIComponent(username)}/`, l);
+      const f = classifyIgResponse(h);
+      if (f) throw f;
+      parsed = parseProfileHtml(h.text, username);
+    } catch (e2) {
+      if (sessionFailure(e2)) throw e2;
+      l.warn({ err: e2 }, "profile HTML failed, opening the profile page");
+      const tabId = await navigate(`${IG_ORIGIN}/${encodeURIComponent(username)}/`, l);
+      const shown = await exec(tabId, pageProfile, [username]);
+      await checkSession(tabId);
+      parsed = parseProfilePage(shown, username);
+    }
   }
   if (parsed.userId) userIds.set(username.toLowerCase(), parsed.userId);
   return parsed;
@@ -260,12 +302,12 @@ export async function igListReels(username: string, limit: number): Promise<Brid
     }
     return { reels: reels.slice(0, limit) };
   } catch (e) {
-    if (tripOnBreaker(e)) throw e;
+    if (sessionFailure(e)) throw e;
     l.warn({ err: e }, "clips endpoint failed, falling back to the Reels grid");
     const tabId = await navigate(`${IG_ORIGIN}/${encodeURIComponent(username)}/reels/`, l);
     const scrolls = Math.min(12, Math.ceil(limit / 12) + 1);
-    const hrefs = await paced("scroll reels grid", () => exec(tabId, pageCollectGrid, [scrolls]), l);
-    const reels = reelsFromGridHrefs(hrefs, limit);
+    const links = await paced("scroll reels grid", () => readPage(tabId, () => exec(tabId, pageCollectGrid, [scrolls]), (x) => !x.length), l);
+    const reels = reelsFromGridHrefs(links, limit);
     if (!reels.length) throw fail("PARSE_FAILED", "no reels found on the Reels grid");
     return { reels };
   }
@@ -275,14 +317,18 @@ export interface ResolvedVideo { track: VideoTrack; width: number | null; height
 
 /** Best mp4 URL for a reel: media info JSON (DASH manifest + progressive versions), else the reel page's DASH requests. */
 export async function resolveVideo(code: string, l: Logger): Promise<ResolvedVideo> {
+  let notVideo: unknown = null;
   try {
-    const info = parseMediaInfo(igJson(await igFetch(`/api/v1/media/${shortcodeToPk(code)}/info/`, l)));
+    const json = igJson(await igFetch(`/api/v1/media/${shortcodeToPk(code)}/info/`, l));
+    let info;
+    try { info = parseMediaInfo(json); } catch (e) { if (e instanceof BridgeFailure && e.code === "IG_NOT_FOUND") notVideo = e; throw e; }
     return { track: info.best, width: info.best.width ?? info.width, height: info.best.height ?? info.height, durationS: info.durationS };
   } catch (e) {
-    if (tripOnBreaker(e)) throw e;
+    if (notVideo || sessionFailure(e)) throw e;
     l.warn({ err: e, code }, "media info failed, falling back to reel page");
     const tabId = await navigate(`${IG_ORIGIN}/reel/${code}/`, l);
-    const seen = await exec(tabId, pageCollectVideoUrls, []);
+    const seen = await paced("read reel page", () => readPage(tabId, () => exec(tabId, pageCollectVideoUrls, []), (x) => !x.urls.length && !x.gone), l);
+    if (seen.gone) throw fail("IG_NOT_FOUND", "reel is no longer on Instagram");
     const track = pickBestEfgTrack(seen.urls, seen.durationS);
     if (!track) throw fail("PARSE_FAILED", "no video track found on the reel page");
     return { track, width: null, height: track.height, durationS: seen.durationS };

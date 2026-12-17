@@ -37,19 +37,20 @@ test("activity drawer, run-step bar and extension panel visibility", async ({ ba
   const page = await ctx.newPage();
   await page.goto(`${baseURL}/#/login`);
   await login(page, "sourcer1");
-  await expect(page.getByTestId("banners")).not.toContainText("Extension not detected");
+  await expect(page.getByTestId("banners")).not.toContainText("extension is not answering");
 
-  // Activity drawer: starting processing without a folder must say why it waits.
+  // Details drawer; the missing folder is asked for but does not stop the work.
   await page.getByTestId("activity-toggle").click();
   await expect(page.getByTestId("activity-panel")).toBeVisible();
-  if ((await page.getByTestId("pipeline-toggle").textContent()) === "Start processing") await page.getByTestId("pipeline-toggle").click();
-  await expect(page.getByTestId("activity-panel")).toContainText("waiting: Choose a folder in the extension settings");
-  await expect(page.getByTestId("activity-last")).toBeVisible();
+  await expect(page.getByTestId("banners")).toContainText("Choose the folder on your computer");
+  await expect(page.getByTestId("now")).toHaveText("Paused. Press Start and keep this tab open.");
 
   // Run-step bar: select the hotel, queue "Full run" -> a queued find_account job for it.
   await page.getByTestId("nav-hotels").click();
   await page.getByPlaceholder("Search name or ID").fill(`${RUN}V1`);
   const row = page.getByTestId("hotel-row").filter({ hasText: `${RUN}V1` });
+  await expect(row.getByTestId("progress-line")).toHaveText("Not started yet.");
+  await page.getByTestId("select-mode").click();
   await row.getByTestId("hotel-select").check();
   await expect(page.getByTestId("run-bar")).toContainText("1 selected");
   await page.getByTestId("run-step").selectOption("list_reels");
@@ -64,6 +65,7 @@ test("activity drawer, run-step bar and extension panel visibility", async ({ ba
   const panel = await ctx.newPage();
   await panel.goto(`chrome-extension://${EXT_ID}/settings.html`);
   await expect(panel.getByTestId("folder-status")).toHaveText("no folder chosen");
+  await panel.getByTestId("advanced").locator("summary").click();
   await expect(panel.getByTestId("engine-folder")).toContainText("no access");
   await expect(panel.getByTestId("ig-status")).toHaveText(/unknown|Not logged in|Logged in/);
   await expect(panel.getByTestId("ig-status")).not.toContainText("could not check");

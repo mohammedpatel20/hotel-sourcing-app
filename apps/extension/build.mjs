@@ -69,7 +69,7 @@ const manifest = {
   options_page: "settings.html",
   side_panel: { default_path: "settings.html" },
   action: { default_title: "Hotel Sourcing settings" },
-  permissions: ["offscreen", "scripting", "storage", "sidePanel"],
+  permissions: ["offscreen", "scripting", "storage", "unlimitedStorage", "sidePanel"],
   host_permissions: ["https://www.instagram.com/*", "https://*.cdninstagram.com/*", "https://*.fbcdn.net/*"],
   optional_host_permissions: ["https://*/*"],
   ...(allowedOrigins.length ? { externally_connectable: { matches: allowedOrigins.map((o) => `${o}/*`) } } : {}),

@@ -14,7 +14,7 @@ export type WebJob = JobRow;
 export interface HotelListItem {
   id: string; portal_id: string; name: string; city: string | null; country: string | null; ig_handle: string | null;
   verdict: Verdict | null; status: HotelStatus; coverage: number | null; owner_id: string | null;
-  clips_pending: number; clips_approved: number; clips_needs_editing: number; clips_rejected: number;
+  clips_total: number; clips_pending: number; clips_approved: number; clips_needs_editing: number; clips_rejected: number;
   active_jobs: number; failed_jobs: number; cost_usd: number; created_at: string;
 }
 

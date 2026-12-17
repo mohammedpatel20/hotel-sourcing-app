@@ -45,12 +45,12 @@ export async function advanceStatus(ctx: JobCtx, hotel: { id: string; status: Ho
 }
 
 /** web_enqueue_job with the canonical dedupe key. Returns the job id ("" if none returned). */
-export async function enqueue(db: Db, spec: JobSpec, opts: { notBefore?: string } = {}): Promise<string> {
+export async function enqueue(db: Db, spec: JobSpec, opts: { notBefore?: string; dedupeKey?: string } = {}): Promise<string> {
   const { p_type, p_payload, p_dedupe_key } = enqueueArgs(spec);
   const res = await db.rpc("web_enqueue_job", {
     p_type,
     p_payload,
-    p_dedupe_key: p_dedupe_key ?? null,
+    p_dedupe_key: opts.dedupeKey ?? p_dedupe_key ?? null,
     ...(opts.notBefore ? { p_not_before: opts.notBefore } : {}),
   });
   const row = check(res, `enqueue ${spec.type}`) as { id?: string } | { id?: string }[] | null;

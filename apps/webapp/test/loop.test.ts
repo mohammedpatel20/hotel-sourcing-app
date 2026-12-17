@@ -84,7 +84,7 @@ describe("PipelineRunner", () => {
   });
 
   it("IG breaker during a job: keep-attempt requeue, then IG types are not claimed", async () => {
-    const h = seedHotel(db);
+    const h = seedHotel(db, { ig_hint: null });
     const j = db.enqueue("find_account", { hotelId: h.id });
     const bridge = createMockBridge();
     bridge.failNext("ig.search", { code: "IG_CHALLENGE", message: "checkpoint", retryable: false, retryAfterS: 10800 });
@@ -107,7 +107,7 @@ describe("PipelineRunner", () => {
     expect(db.calls("web_claim_job")[0].p_types).not.toContain("list_reels");
   });
 
-  it("no extension -> no claim, status no-extension; no folder -> only scout", async () => {
+  it("no extension -> no claim, status no-extension; no folder -> all but export", async () => {
     const down = { mode: "extension" as const, call: async () => { throw new Error("no ext"); } };
     const r = runner(webHandlers, down as never);
     expect(await r.tick()).toBe(false);
@@ -116,8 +116,9 @@ describe("PipelineRunner", () => {
 
     const r2 = runner(webHandlers, createMockBridge({ hello: { folderReady: false } }));
     await r2.tick();
-    expect(db.calls("web_claim_job")[0].p_types).toEqual(["scout_reels"]);
-    expect(r2.snapshot().state).toBe("no-folder");
+    expect(db.calls("web_claim_job")[0].p_types).not.toContain("export_hotel");
+    expect(db.calls("web_claim_job")[0].p_types).toContain("download_reel");
+    expect(r2.snapshot().state).toBe("running");
   });
 
   it("claim RPC error -> status error, cleared on next good claim", async () => {
@@ -134,6 +135,6 @@ describe("PipelineRunner", () => {
     const r = runner(webHandlers);
     await r.hello();
     await r.heartbeat();
-    expect(db.calls("web_worker_heartbeat")[0]).toMatchObject({ p_worker: WORKER, p_ext_version: "0.1.0-mock", p_app_version: "0.1.0", p_ig_status: "ok" });
+    expect(db.calls("web_worker_heartbeat")[0]).toMatchObject({ p_worker: WORKER, p_ext_version: "0.2.0-mock", p_app_version: "0.1.0", p_ig_status: "ok" });
   });
 });

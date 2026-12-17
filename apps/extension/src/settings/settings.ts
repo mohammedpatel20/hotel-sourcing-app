@@ -22,10 +22,18 @@ async function renderEngine(panelReady: boolean, restart = false) {
     }
     if (!r) { el.textContent = "unknown (reload the extension)"; el.className = "warn"; return; }
     if (!r.ok) { el.textContent = r.error.message; el.className = "warn"; return; }
-    el.textContent = r.result.folderReady ? "✓ ready" : panelReady ? "✗ no access: press Re-grant access and choose “Allow on every visit”" : "✗ no access";
+    el.textContent = r.result.folderReady ? "✓ ready" : "✗ no access";
     el.className = r.result.folderReady ? "ok" : "bad";
-    $("regrant").hidden = r.result.folderReady && panelReady;
   } catch (e) { el.textContent = (e as Error).message; el.className = "warn"; }
+}
+
+let folderOk: boolean | null = null;
+let igOk: boolean | null = null;
+function summary() {
+  const todo = [folderOk === false ? "connect your folder" : "", igOk === false ? "log in to Instagram" : ""].filter(Boolean);
+  const el = $("summary");
+  el.textContent = todo.length ? `To do: ${todo.join(", then ")}.` : folderOk && igOk ? "✓ All set. Go back to the Hotels page." : "Checking…";
+  el.className = `summary ${todo.length ? "warn" : folderOk && igOk ? "ok" : ""}`;
 }
 
 async function render(restartEngine = false) {
@@ -33,9 +41,15 @@ async function render(restartEngine = false) {
   $("extid").textContent = chrome.runtime.id;
   const st = await folderStatus();
   $("folder-status").textContent = st.name
-    ? `${st.name} — ${st.ready ? "ready" : st.permission === "prompt" ? "access needs re-granting" : "access denied"}`
+    ? st.ready ? `✓ ${st.name}` : `${st.name}: Chrome disconnected it. Your clips are safe; reconnect to copy them in.`
     : "no folder chosen";
+  $("folder-status").className = st.ready ? "ok" : "warn";
   $("regrant").hidden = !st.name || st.ready;
+  $("folder-tip").hidden = st.ready;
+  $("pick").textContent = st.name ? "Choose another folder" : "Choose folder";
+  $("pick").className = st.name ? "secondary" : "";
+  folderOk = st.ready;
+  summary();
   await renderEngine(st.ready, restartEngine);
   const portal = (await chrome.storage.local.get(PORTAL_ORIGIN_KEY))[PORTAL_ORIGIN_KEY];
   if (typeof portal === "string") {
@@ -80,6 +94,9 @@ let igPoll: ReturnType<typeof setInterval> | null = null;
 function showIg(st: IgStatus | null, err?: string) {
   const el = $("ig-status");
   el.className = "";
+  igOk = err || !st || st.loggedIn === null ? null : st.loggedIn && !st.challenge && st.verified !== false;
+  if (igOk === null) $("summary").textContent = folderOk === false ? "To do: connect your folder." : "Press “Check login” below.";
+  else summary();
   if (err) { el.textContent = `could not check (${err})`; el.classList.add("warn"); return; }
   if (!st || st.loggedIn === null) { el.textContent = "unknown, press Check login"; el.classList.add("warn"); return; }
   if (st.challenge) { el.textContent = "Instagram wants a security check: solve it in the Instagram tab"; el.classList.add("warn"); return; }
@@ -89,7 +106,7 @@ function showIg(st: IgStatus | null, err?: string) {
     $<HTMLButtonElement>("ig-login").textContent = "Show Instagram tab";
     return;
   }
-  el.textContent = st.loggedIn ? (st.verified ? "✓ Logged in (checked with Instagram)" : "✓ Logged in (press Check login to verify with Instagram)") : st.detail ? `✗ Not logged in: ${st.detail}` : "✗ Not logged in";
+  el.textContent = st.loggedIn ? (st.verified ? "✓ Logged in (checked with Instagram)" : "✓ Logged in") : st.detail ? `✗ Not logged in: ${st.detail}` : "✗ Not logged in";
   el.classList.add(st.loggedIn ? "ok" : "bad");
   $<HTMLButtonElement>("ig-login").textContent = st.loggedIn ? "Show Instagram tab" : "Open Instagram to log in";
   if (st.loggedIn && !st.challenge && igPoll) { clearInterval(igPoll); igPoll = null; }
@@ -151,5 +168,6 @@ $("act-clear").addEventListener("click", () => void chrome.runtime.sendMessage({
 void loadActivity();
 setInterval(() => void loadActivity(), 3000); // fallback if storage change events are missed
 
+setInterval(() => void render(), 10_000); // Chrome can drop the folder permission at any time
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { void render(); void igStatus(false); } });
 void render();
