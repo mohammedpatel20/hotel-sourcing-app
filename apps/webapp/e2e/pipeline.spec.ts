@@ -51,13 +51,23 @@ async function waitIdle(hotelIds: string[], what: string, timeoutMs = 180_000) {
 async function hashNav(page: Page, hash: string) {
   await page.evaluate((h) => (window.location.hash = h), hash);
 }
+/** The review panel for a clip; selects its tile first when the clip is not the one open. */
 function card(page: Page, clipId: string) {
   return page.locator(`[data-testid="clip-card"][data-clip-id="${clipId}"]`);
+}
+function tile(page: Page, clipId: string) {
+  return page.locator(`[data-testid="clip-tile"][data-clip-id="${clipId}"]`);
+}
+async function open(page: Page, clipId: string) {
+  const c = card(page, clipId);
+  if (!(await c.isVisible())) await tile(page, clipId).click();
+  await expect(c).toBeVisible();
+  return c;
 }
 
 /** Approve is refused until the three submission checks are ticked. */
 async function approve(page: Page, clipId: string) {
-  const c = card(page, clipId);
+  const c = await open(page, clipId);
   await c.getByTestId("qc-approve").click();
   await expect(c).toHaveAttribute("data-status", "pending");
   for (const k of ["right_hotel", "ig_handle", "video_match"]) await c.getByTestId(`check-${k}`).check();
@@ -150,19 +160,20 @@ test.describe.serial("web app pipeline e2e", () => {
 
     for (const id of qc.approved) {
       await approve(page, id);
-      await expect(card(page, id)).toHaveAttribute("data-status", "approved");
+      await expect(tile(page, id)).toHaveAttribute("data-status", "approved");
     }
     // owner plays the local clip through the bridge (clip.read -> blob URL)
-    await card(page, qc.edited).click();
+    await open(page, qc.edited);
     await expect(card(page, qc.edited).getByTestId("clip-video")).toBeVisible();
     await card(page, qc.edited).getByTestId("qc-remark").fill("Trim the shaky start and the end");
     await card(page, qc.edited).getByTestId("qc-needs_editing").click();
-    await expect(card(page, qc.edited)).toHaveAttribute("data-status", "needs_editing");
+    await expect(tile(page, qc.edited)).toHaveAttribute("data-status", "needs_editing");
 
+    await open(page, qc.rejected);
     await card(page, qc.rejected).getByTestId("reject-reason").selectOption({ index: 1 });
     await card(page, qc.rejected).getByTestId("qc-remark").fill("Not usable");
     await card(page, qc.rejected).getByTestId("qc-reject").click();
-    await expect(card(page, qc.rejected)).toHaveAttribute("data-status", "rejected");
+    await expect(tile(page, qc.rejected)).toHaveAttribute("data-status", "rejected");
 
     const db = await clipsOf(hotelA);
     expect(db.filter((c) => qc.approved.includes(c.id)).every((c) => c.qc_status === "approved")).toBe(true);
@@ -183,10 +194,9 @@ test.describe.serial("web app pipeline e2e", () => {
     expect(oldReel!.discarded).toBe(true);
 
     // the UI shows the new versions (realtime/refresh) and the v2 can be approved
-    await expect(card(page, v2!.id)).toBeVisible();
-    await expect(card(page, v2!.id)).toContainText("v2");
+    await expect(tile(page, v2!.id)).toHaveAttribute("title", /v2/);
     await approve(page, v2!.id);
-    await expect(card(page, v2!.id)).toHaveAttribute("data-status", "approved");
+    await expect(tile(page, v2!.id)).toHaveAttribute("data-status", "approved");
     qc.approved.push(v2!.id);
     await expect(page.getByTestId("approved-count")).toHaveText(`Approved ${qc.approved.length}/10`);
   });
@@ -301,7 +311,7 @@ test.describe.serial("web app pipeline e2e", () => {
       await expect(p2.getByTestId("hotel-name")).toHaveText(B.name);
       await expect(p2.getByTestId("not-owner")).toHaveCount(0);
       const target = live.find((c) => c.qc_status === "pending")!;
-      await card(p2, target.id).click();
+      await open(p2, target.id);
       // poster + "preparing" until the pipeline made the file here; QC is disabled meanwhile
       await expect(card(p2, target.id).getByTestId("clip-preparing")).toBeAttached();
       await expect(card(p2, target.id)).toContainText("Preparing on this computer");
@@ -326,12 +336,12 @@ test.describe.serial("web app pipeline e2e", () => {
       expect((await mockCalls(p2, "reel.download")).length).toBeGreaterThan(0);
 
       // the new owner plays the clip from this computer's folder and can QC it now
-      await card(p2, target.id).click();
+      await open(p2, target.id);
       await expect(card(p2, target.id).getByTestId("clip-video")).toBeVisible();
       const toApprove = live.filter((c) => c.qc_status === "pending").slice(0, 2).map((c) => c.id);
       for (const id of toApprove) {
         await approve(p2, id);
-        await expect(card(p2, id)).toHaveAttribute("data-status", "approved");
+        await expect(tile(p2, id)).toHaveAttribute("data-status", "approved");
       }
 
       p2.once("dialog", (d) => void d.accept());

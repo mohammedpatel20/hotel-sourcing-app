@@ -203,6 +203,18 @@ export async function setHotelAccount(hotelId: string, handle: string): Promise<
   await runNow(hotelId);
 }
 
+/** Delete the hotel (cascade). Raw reels on this computer are dropped first, best effort. */
+export async function removeHotel(hotelId: string): Promise<void> {
+  try {
+    const { getBridge } = await import("./bridge");
+    await (await getBridge()).call({ kind: "hotel.cleanupRaw", hotelId });
+  } catch (e) {
+    log.warn({ hotelId, err: e }, "raw cleanup before removal failed (extension not reachable?)");
+  }
+  check(await supabase.rpc("web_delete_hotel", { p_hotel_id: hotelId }));
+  log.info({ hotelId }, "hotel removed");
+}
+
 // ---------------- team ----------------
 export async function listProfiles(): Promise<Profile[]> {
   return check(await supabase.from("profiles").select("*").order("created_at")) as Profile[];

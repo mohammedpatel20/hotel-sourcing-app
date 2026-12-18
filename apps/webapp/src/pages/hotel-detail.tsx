@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
+import { RemoveHotel } from "../components/remove-hotel";
 import { QC_ACTION_TO_STATUS, type QcAction } from "@hsa/shared/schemas";
 import { TOTAL_QUOTA } from "@hsa/shared/rules";
 import { useAuth } from "../lib/auth";
 import { getHotel, type HotelDetail } from "../lib/data";
 import { exportHotel } from "../lib/pipeline";
 import { useEngine, useNow } from "../lib/engine";
-import { igHandle } from "../lib/format";
+import { igHandle, posterSrc } from "../lib/format";
 import { hotelProgress } from "../lib/progress";
 import { toggleCheck, useDrafts, useQcHotkeys, type Draft } from "../lib/qc";
 import { useQcAct } from "../lib/use-qc-act";
@@ -16,7 +17,7 @@ import type { QcClip } from "../lib/types";
 import { ClipCard } from "../components/clip-card";
 import { AccountForm, NextStep, ProgressLine, Steps } from "../components/hotel-progress";
 import { useToast } from "../components/toast";
-import { Badge, Button, ErrorText } from "../components/ui";
+import { Badge, Button, cn, ErrorText } from "../components/ui";
 
 const log = createLogger("hotel-detail");
 
@@ -30,6 +31,7 @@ export function HotelDetailPage() {
   const uid = session!.user.id;
   const toast = useToast();
   const engine = useEngine();
+  const navigate = useNavigate();
   const now = useNow();
   const { data, setData, error, loading, reload } = useResource(() => getHotel(id), [id], ["clips", "hotels", "jobs"]);
   const { get, patch } = useDrafts();
@@ -121,6 +123,7 @@ export function HotelDetailPage() {
               {exporting ? "Starting..." : "Export"}
             </Button>
           )}
+          {isOwner && <RemoveHotel hotel={hotel} onRemoved={() => navigate("/")} className={showClips ? "" : "ml-auto"} />}
         </div>
         <Steps p={p} />
         {isOwner && (
@@ -138,39 +141,83 @@ export function HotelDetailPage() {
             <div className="mt-2"><AccountForm hotelId={hotel.id} current={hotel.ig_handle} onDone={() => void reload()} /></div>
           </details>
         )}
-        {showClips && <p className="hidden text-[11px] text-slate-400 lg:block">Keys: A approve · E edit · R reject · 1-5 rate · H/I/M checks · J/K next/previous</p>}
+        {showClips && <p className="hidden text-[11px] text-slate-400 lg:block">Keyboard: A approve · E needs editing · R reject · 1-5 rating · H/I/M checks · J/K next/previous clip</p>}
       </div>
 
-      {showClips && <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-6">
-        {data.categories.map((g) => {
-          const empty = Math.max(0, g.quota - g.clips.length);
-          return (
-            <section key={g.slug} aria-label={g.name} className="space-y-2" data-testid={`category-${g.slug}`}>
-              <h2 className="flex items-center justify-between rounded bg-slate-200 px-2 py-1 text-[11px] font-semibold">
-                <span className="truncate" title={g.name}>{g.name}</span>
-                <span className="tabular-nums text-slate-600">{g.clips.filter((c) => c.qc_status === "approved").length}/{g.quota}</span>
-              </h2>
-              {g.clips.map((c) => (
-                <ClipCard
-                  key={c.id}
-                  clip={c}
-                  draft={get(c)}
-                  igUrl={reelUrl.get(c.reel_id)}
-                  local={isOwner}
-                  canQc={canQc}
-                  focused={c.id === focusId}
-                  onFocus={() => setFocusId(c.id)}
-                  onPatch={(p) => patch(c, p)}
-                  onAction={(a) => void act(c, a)}
-                />
-              ))}
-              {Array.from({ length: empty }, (_, i) => (
-                <div key={i} className="flex aspect-[9/16] max-h-[200px] w-full items-center justify-center rounded-lg border border-dashed border-slate-300 text-[11px] text-slate-400">{p.step <= 2 && p.tone !== "bad" ? "Video coming" : "No video"}</div>
-              ))}
-            </section>
-          );
-        })}
-      </div>}
+      {showClips && (
+        <div className="grid items-start gap-3 lg:grid-cols-[340px_minmax(0,1fr)]">
+          <nav aria-label="Clips" className="space-y-3 rounded-xl border border-slate-200 bg-white p-3 lg:sticky lg:top-14 lg:max-h-[calc(100vh-8rem)] lg:overflow-auto">
+            {data.categories.map((g) => {
+              const empty = Math.max(0, g.quota - g.clips.length);
+              return (
+                <section key={g.slug} aria-label={g.name} data-testid={`category-${g.slug}`}>
+                  <h2 className="mb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    <span className="truncate" title={g.name}>{g.name}</span>
+                    <span className="tabular-nums">{g.clips.filter((c) => c.qc_status === "approved").length}/{g.quota}</span>
+                  </h2>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {g.clips.map((c) => <ClipTile key={c.id} clip={c} selected={c.id === focusId} onSelect={() => setFocusId(c.id)} />)}
+                    {Array.from({ length: empty }, (_, i) => (
+                      <div key={i} className="flex aspect-[9/16] items-center justify-center rounded-md border border-dashed border-slate-300 px-1 text-center text-[10px] text-slate-400">
+                        {p.step <= 2 && p.tone !== "bad" ? "Video coming" : "No video"}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
+          </nav>
+          <div className="min-w-0">
+            {focused ? (
+              <ClipCard
+                key={focused.id}
+                clip={focused}
+                draft={get(focused)}
+                igUrl={reelUrl.get(focused.reel_id)}
+                local={isOwner}
+                canQc={canQc}
+                focused
+                large
+                onFocus={() => {}}
+                onPatch={(x) => patch(focused, x)}
+                onAction={(a) => void act(focused, a)}
+              />
+            ) : (
+              <p className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">Pick a clip on the left.</p>
+            )}
+          </div>
+        </div>
+      )}
     </div>
+  );
+}
+
+const TILE_STATUS: Record<string, { label: string; cls: string }> = {
+  pending: { label: "To review", cls: "bg-amber-400 text-amber-950" },
+  approved: { label: "Approved", cls: "bg-emerald-500 text-white" },
+  needs_editing: { label: "Editing", cls: "bg-orange-400 text-orange-950" },
+  rejected: { label: "Rejected", cls: "bg-rose-500 text-white" },
+};
+
+/** Small thumbnail of one slot in the left list. */
+function ClipTile({ clip, selected, onSelect }: { clip: QcClip; selected: boolean; onSelect: () => void }) {
+  const src = posterSrc(clip.poster_b64);
+  const st = TILE_STATUS[clip.qc_status] ?? TILE_STATUS.pending!;
+  const noVideo = clip.qc_status === "rejected" && !clip.local_name && !src;
+  return (
+    <button
+      type="button"
+      data-testid="clip-tile"
+      data-clip-id={clip.id}
+      data-status={clip.qc_status}
+      aria-pressed={selected}
+      title={`${clip.label}: ${st.label}${clip.version > 1 ? ` (v${clip.version})` : ""}`}
+      onClick={onSelect}
+      className={cn("relative aspect-[9/16] cursor-pointer overflow-hidden rounded-md bg-slate-800 text-left", selected ? "ring-2 ring-blue-600 ring-offset-1" : "hover:ring-2 hover:ring-slate-300")}
+    >
+      {src ? <img src={src} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center px-1 text-center text-[10px] text-slate-400">{noVideo ? "No video" : "No preview"}</span>}
+      <span className="absolute left-1 top-1 rounded bg-black/60 px-1 text-[10px] font-medium text-white">{clip.label.replace(/^\S+ /, "#")}</span>
+      <span className={cn("absolute inset-x-1 bottom-1 rounded px-1 text-center text-[10px] font-semibold", st.cls)}>{st.label}</span>
+    </button>
   );
 }

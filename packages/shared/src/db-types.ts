@@ -1024,6 +1024,7 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      web_delete_hotel: { Args: { p_hotel_id: string }; Returns: undefined }
       web_enqueue_job: {
         Args: {
           p_dedupe_key?: string

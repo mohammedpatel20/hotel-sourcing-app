@@ -129,6 +129,16 @@ describe("C1: MVP RPCs are admin-only for signed-in users", () => {
     expect(data?.status).toBe("failed");
   });
 
+  it("web_delete_hotel: only the owner (or an admin) can remove a hotel", async () => {
+    const tmp = await A.db.rpc("web_import_hotels", { p_rows: [{ portalId: `SD${tag}`, name: "Sec Delete" }] });
+    const id = (tmp.data as { hotelIds: string[] }).hotelIds[0]!;
+    expect((await B.db.rpc("web_delete_hotel", { p_hotel_id: id })).error?.code).toBe("42501");
+    expect((await R.db.rpc("web_delete_hotel", { p_hotel_id: id })).error?.code).toBe("42501");
+    expect((await A.db.rpc("web_delete_hotel", { p_hotel_id: id })).error).toBeNull();
+    const { data } = await svc.from("hotels").select("id").eq("id", id);
+    expect(data).toEqual([]);
+  });
+
   it("web_run_now: owner requeues own failed job, other users are refused", async () => {
     await svc.from("jobs").update({ status: "failed", not_before: new Date(Date.now() + 3_600_000).toISOString() }).eq("id", jobA);
     const denied = await B.db.rpc("web_run_now", { p_hotel_id: hotelA });

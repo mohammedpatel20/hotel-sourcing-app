@@ -40,6 +40,7 @@ async function markNotLocal(clip: QcClip): Promise<void> {
   else log.info({ clipId: clip.id, hotelId: clip.hotel_id }, "clip file not on this computer; pipeline will re-create it");
 }
 
+const QC_WORD: Record<string, string> = { approved: "Approved", needs_editing: "Sent back for editing", rejected: "Rejected", pending: "Waiting for review" };
 const actionVariant = { approve: "approve", needs_editing: "edit", reject: "reject" } as const;
 
 function Poster({ b64, note, children }: { b64: string | null; note?: string; children?: ReactNode }) {
@@ -49,7 +50,7 @@ function Poster({ b64, note, children }: { b64: string | null; note?: string; ch
       {src ? (
         <img src={src} alt="Clip poster" className="h-full w-full object-contain" data-testid="clip-poster" />
       ) : (
-        <div className="flex h-full items-center justify-center text-xs text-slate-400">No poster</div>
+        <div className="flex h-full items-center justify-center px-3 text-center text-xs text-slate-400">No preview</div>
       )}
       {(note || children) && (
         <div className="absolute inset-x-0 bottom-0 bg-black/60 px-2 py-1 text-center text-[11px] text-white">
@@ -100,89 +101,63 @@ export function ClipCard({ clip, draft, igUrl, local, canQc, focused, large, onF
   else if (error) media = <Poster b64={clip.poster_b64} note={error} />;
   else media = <Poster b64={clip.poster_b64} note={loading ? "Loading clip..." : "Select to play"} />;
 
-  return (
-    <div
-      ref={ref}
-      data-testid="clip-card"
-      data-clip-id={clip.id}
-      data-focused={focused ? "true" : "false"}
-      data-status={clip.qc_status}
-      onClick={onFocus}
-      className={cn("rounded-lg border bg-white p-2 shadow-sm", focused ? "border-blue-500 ring-2 ring-blue-200" : "border-slate-200", large && "p-3")}
-    >
-      <div className="mb-1.5 flex items-center gap-1.5 text-[11px]">
-        <span className="font-medium">{clip.label}</span>
-        <Badge>v{clip.version}</Badge>
-        <span className="ml-auto flex items-center gap-1.5">
-          <QcBadge status={clip.qc_status} />
-          {igUrl && (
-            <a href={igUrl} target="_blank" rel="noreferrer" className="text-slate-500 hover:text-blue-600" aria-label="Open reel on Instagram" onClick={(e) => e.stopPropagation()}>
-              IG
-            </a>
-          )}
-        </span>
-      </div>
-
-      <div className={cn("mx-auto aspect-[9/16] overflow-hidden rounded bg-black", large ? "max-h-[64vh]" : "max-h-[340px]")}>{media}</div>
-
-      {clip.issues.length > 0 && (
-        <div className="mt-1.5 flex flex-wrap gap-1">
-          {clip.issues.map((i) => <Badge key={i} tone="amber">{i}</Badge>)}
-        </div>
-      )}
-
-      <div className="mt-2 flex items-center gap-0.5" role="group" aria-label="Rating">
-        {[1, 2, 3, 4, 5].map((n) => (
-          <button
-            key={n}
-            type="button"
+  const checks = (
+    <div className={cn("space-y-1 rounded-md border px-2.5 py-2", needChecks ? "border-rose-500 bg-rose-50" : "border-slate-200")} role="group" aria-label="Submission checks">
+      <p className="text-[11px] font-medium text-slate-500">Before approving, confirm</p>
+      {SUBMIT_CHECKS.map((c) => (
+        <label key={c.code} className="flex cursor-pointer items-center gap-2 text-xs" title={`${c.label} (${CHECK_KEY[c.code]})`}>
+          <input
+            type="checkbox"
+            data-testid={`check-${c.code}`}
             disabled={disabled}
-            aria-label={`Rate ${n}`}
-            title={`${n}: ${RATING_SCALE[n]}`}
-            aria-pressed={draft.rating === n}
-            data-testid={`rate-${n}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onPatch({ rating: draft.rating === n ? null : n });
-            }}
-            className={cn(
-              "h-6 flex-1 cursor-pointer rounded border text-[11px] font-medium disabled:cursor-default",
-              draft.rating === n ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white hover:bg-slate-100",
-            )}
-          >
-            {n}
-          </button>
-        ))}
-      </div>
-      {draft.rating !== null && (
-        <p className="mt-0.5 text-[11px] text-slate-500" data-testid="rating-meaning">{draft.rating}: {RATING_SCALE[draft.rating]}</p>
-      )}
+            checked={draft.checks.includes(c.code)}
+            onChange={() => onPatch({ checks: toggleCheck(draft.checks, c.code) })}
+          />
+          {c.label}
+          <kbd className="ml-auto text-[10px] text-slate-400">{CHECK_KEY[c.code]}</kbd>
+        </label>
+      ))}
+    </div>
+  );
 
-      <div className={cn("mt-1.5 rounded border px-1.5 py-1", needChecks ? "border-rose-500" : "border-slate-200")} role="group" aria-label="Submission checks">
-        {SUBMIT_CHECKS.map((c) => (
-          <label key={c.code} className="flex items-center gap-1.5 text-[11px]" title={`${c.label} (${CHECK_KEY[c.code]})`}>
-            <input
-              type="checkbox"
-              data-testid={`check-${c.code}`}
+  const controls = reviewed ? (
+    <div className="space-y-1 rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600" data-testid="qc-summary">
+      <p><span className="font-medium text-slate-800">{QC_WORD[clip.qc_status]}</span>{clip.rating ? ` · rated ${clip.rating}/5` : ""}</p>
+      {clip.remark && <p className="break-words">{clip.remark.replace(/^auto: /, "Automatic: ").replaceAll("_", " ")}</p>}
+    </div>
+  ) : (
+    <div className="space-y-2.5">
+      <div>
+        <p className="mb-1 text-[11px] font-medium text-slate-500">Rating</p>
+        <div className="flex gap-1" role="group" aria-label="Rating">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button
+              key={n}
+              type="button"
               disabled={disabled}
-              checked={draft.checks.includes(c.code)}
-              onChange={() => onPatch({ checks: toggleCheck(draft.checks, c.code) })}
-            />
-            {c.label}
-            <span className="ml-auto text-slate-400">{CHECK_KEY[c.code]}</span>
-          </label>
-        ))}
+              aria-label={`Rate ${n}`}
+              title={`${n}: ${RATING_SCALE[n]}`}
+              aria-pressed={draft.rating === n}
+              data-testid={`rate-${n}`}
+              onClick={(e) => { e.stopPropagation(); onPatch({ rating: draft.rating === n ? null : n }); }}
+              className={cn("h-8 flex-1 cursor-pointer rounded-md border text-xs font-medium disabled:cursor-default disabled:opacity-50", draft.rating === n ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white hover:bg-slate-100")}
+            >
+              {n}
+            </button>
+          ))}
+        </div>
+        {draft.rating !== null && <p className="mt-1 text-[11px] text-slate-500" data-testid="rating-meaning">{RATING_SCALE[draft.rating]}</p>}
       </div>
-
+      {checks}
       <Textarea
         id={`remark-${clip.id}`}
         data-testid="qc-remark"
-        rows={large ? 3 : 2}
+        rows={2}
         disabled={disabled}
-        placeholder={needRemark ? "Remark required..." : "Remark (required for edit / reject)"}
+        placeholder={needRemark ? "Write a short remark first" : "Remark (needed for Needs editing / Reject)"}
         value={draft.remark}
         aria-invalid={needRemark}
-        className={cn("mt-1.5", needRemark && "border-rose-500")}
+        className={cn(needRemark && "border-rose-500")}
         onFocus={onFocus}
         onChange={(e) => onPatch({ remark: e.target.value })}
         onKeyDown={(e) => {
@@ -193,40 +168,53 @@ export function ClipCard({ clip, draft, igUrl, local, canQc, focused, large, onF
           }
         }}
       />
-      {!disabled && (
-        <Select
-          aria-label="Reject reason"
-          data-testid="reject-reason"
-          className="mt-1"
-          value={draft.rejectCode}
-          onClick={(e) => e.stopPropagation()}
-          onChange={(e) => onPatch({ rejectCode: e.target.value })}
-        >
-          <option value="">Reject reason (optional)</option>
-          {HARD_REJECTS.map((r) => <option key={r.code} value={r.code}>{r.label}</option>)}
-        </Select>
-      )}
-      {reviewed && <p className="mt-1 text-[11px] text-slate-500">Rated {clip.rating ?? "-"}/5{clip.remark ? ` · ${clip.remark}` : ""}</p>}
-
-      <div className="mt-1.5 grid grid-cols-3 gap-1">
+      <Select aria-label="Reject reason" data-testid="reject-reason" disabled={disabled} value={draft.rejectCode} onClick={(e) => e.stopPropagation()} onChange={(e) => onPatch({ rejectCode: e.target.value })}>
+        <option value="">Reject reason (optional)</option>
+        {HARD_REJECTS.map((r) => <option key={r.code} value={r.code}>{r.label}</option>)}
+      </Select>
+      <div className="grid grid-cols-3 gap-1.5">
         {(["approve", "needs_editing", "reject"] as const).map((a) => (
           <Button
             key={a}
             variant={actionVariant[a]}
-            size="sm"
             disabled={disabled}
-            title={`${ACTION_LABEL[a]} (${ACTION_KEY[a]})`}
+            title={`${ACTION_LABEL[a]} (key ${ACTION_KEY[a]})`}
             aria-label={ACTION_LABEL[a]}
             data-testid={`qc-${a}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onAction(a);
-            }}
-            className="px-1"
+            onClick={(e) => { e.stopPropagation(); onAction(a); }}
+            className="h-9 px-1"
           >
-            <span className="text-[11px]">{large ? ACTION_LABEL[a] : ACTION_KEY[a]}</span>
+            {ACTION_LABEL[a]}
           </Button>
         ))}
+      </div>
+    </div>
+  );
+
+  return (
+    <div
+      ref={ref}
+      data-testid="clip-card"
+      data-clip-id={clip.id}
+      data-focused={focused ? "true" : "false"}
+      data-status={clip.qc_status}
+      onClick={onFocus}
+      className={cn("rounded-xl border bg-white p-3 shadow-sm", focused && !large ? "border-blue-500 ring-2 ring-blue-200" : "border-slate-200")}
+    >
+      <div className="mb-2 flex items-center gap-2 text-xs">
+        <span className="text-sm font-semibold">{clip.label}</span>
+        {clip.version > 1 && <Badge title="Version">v{clip.version}</Badge>}
+        <QcBadge status={clip.qc_status} />
+        {clip.issues.map((i) => <Badge key={i} tone="amber">{i.replaceAll("_", " ")}</Badge>)}
+        {igUrl && (
+          <a href={igUrl} target="_blank" rel="noreferrer" className="ml-auto text-blue-700 hover:underline" onClick={(e) => e.stopPropagation()}>
+            Original on Instagram ↗
+          </a>
+        )}
+      </div>
+      <div className={cn(large && "grid gap-4 md:grid-cols-[minmax(0,1fr)_300px]")}>
+        <div className={cn("mx-auto aspect-[9/16] w-full overflow-hidden rounded-lg bg-slate-900", large ? "max-h-[70vh] max-w-[400px]" : "max-h-[340px]")}>{media}</div>
+        <div className={cn(!large && "mt-2")}>{controls}</div>
       </div>
     </div>
   );

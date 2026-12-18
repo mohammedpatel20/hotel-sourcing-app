@@ -9,6 +9,7 @@ import { hotelProgress, type OpenJob } from "../lib/progress";
 import { useResource } from "../lib/use-resource";
 import { ImportDialog } from "../components/import-dialog";
 import { NextStep, ProgressLine, Steps } from "../components/hotel-progress";
+import { RemoveHotel } from "../components/remove-hotel";
 import { Badge, Button, cn, ErrorText, Input, Select } from "../components/ui";
 import { useToast } from "../components/toast";
 
@@ -138,6 +139,7 @@ export function HotelsPage() {
                 {mine ? <ProgressLine p={p} /> : <p className="text-xs text-slate-500">Processed on its owner's computer.</p>}
               </div>
               {h.clips_approved > 0 && <span className="text-xs tabular-nums text-slate-600">{h.clips_approved} of {TOTAL_QUOTA} approved</span>}
+              {(mine || admin) && <RemoveHotel hotel={h} compact onRemoved={refresh} />}
               {mine && <NextStep hotelId={h.id} handle={h.ig_handle} p={p} reviewTo={`/hotels/${h.id}`} onDone={refresh} />}
             </li>
           );
