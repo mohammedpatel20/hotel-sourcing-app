@@ -78,6 +78,9 @@ export const BridgeRequest = z.discriminatedUnion("kind", [
   /** Brings the extension's Instagram tab to the front, on the login page when logged out. */
   z.object({ kind: z.literal("ig.showTab") }),
   z.object({ kind: z.literal("ig.search"), query: z.string().min(1).max(120) }),
+  /** Google the hotel, open its official website, read the Instagram links on it (header/footer). Needs the optional
+   *  "read websites" permission granted in the extension panel, else NO_PERMISSION. */
+  z.object({ kind: z.literal("web.findInstagram"), hotelName: z.string().min(1).max(200), city: z.string().max(100).nullable(), country: z.string().max(100).nullable() }),
   z.object({ kind: z.literal("ig.profile"), username: Handle }),
   z.object({ kind: z.literal("ig.listReels"), username: Handle, limit: z.number().int().min(1).max(100) }),
   /** Fetch covers (from IG CDN, in the extension) and build a contact sheet (256 px tiles, max 20 per sheet). */
@@ -125,6 +128,7 @@ export const BridgeErrorCode = z.enum([
   "MEDIA_UNSUPPORTED", // WebCodecs config unsupported on this machine
   "SPEC_FAILED", // encode finished but spec check failed after all bitrate steps
   "PORTAL_NO_TAB",
+  "NO_PERMISSION", // an optional Chrome permission the user has not granted (extension panel)
   "INTERNAL",
 ]);
 export type BridgeErrorCode = z.infer<typeof BridgeErrorCode>;
@@ -140,10 +144,22 @@ export const ResultByKind = {
     folderName: z.string().nullable(),
     igLoggedIn: z.boolean().nullable(), // null = unknown (no IG tab checked yet)
     webcodecsH264: z.boolean(),
+    /** optional "read websites" permission granted (hotel website lookup) */
+    webAccess: z.boolean().optional(),
   }),
   openSettings: z.object({ opened: z.boolean() }),
   "ig.showTab": z.object({ opened: z.boolean() }),
   "ig.search": z.object({ candidates: z.array(IgCandidate) }),
+  "web.findInstagram": z.object({
+    /** the hotel website that was read (null = none found) */
+    website: z.string().nullable(),
+    /** Instagram handles linked from that website, page order */
+    fromWebsite: z.array(Handle),
+    /** Instagram handles shown in Google's results (weaker evidence) */
+    fromGoogle: z.array(Handle),
+    /** what happened, for logs and the UI */
+    detail: z.string().max(500),
+  }),
   "ig.profile": z.object({ profile: IgCandidate.extend({ reelCount: z.number().int().nullable(), recentCaptions: z.array(z.string()) }) }),
   "ig.listReels": z.object({ reels: z.array(IgReel) }),
   "ig.coverSheet": z.object({ sheet: SheetImage, missing: z.array(Code) }),
@@ -180,7 +196,7 @@ export const paths = {
 /** Timeouts the web app should use per kind (ms). */
 export const TIMEOUT_MS: Record<BridgeKind, number> = {
   hello: 5_000, openSettings: 5_000, "ig.showTab": 60_000,
-  "ig.search": 150_000, "ig.profile": 120_000, "ig.listReels": 240_000, "ig.coverSheet": 120_000,
+  "ig.search": 150_000, "web.findInstagram": 120_000, "ig.profile": 120_000, "ig.listReels": 240_000, "ig.coverSheet": 120_000,
   "reel.download": 240_000, "reel.inspect": 120_000, "clip.cut": 300_000, "clip.read": 30_000,
   "hotel.export": 120_000, "hotel.cleanupRaw": 30_000, "portal.import": 60_000,
 };

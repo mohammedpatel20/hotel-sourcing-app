@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { IgCandidate, IgReel } from "@hsa/ig-bridge";
 import { describe, expect, it } from "vitest";
 import { BridgeFailure } from "../src/errors";
+import { handlesFromHrefs, pickWebsite } from "../src/web/parse";
 import {
   classifyIgResponse, handleFromIgHref, igJson, parseClipsPage, parseCount, parseDashManifest, parseMediaInfo,
   parsePortalCards, parseProfileHtml, parseTopsearch, parseWebProfileInfo, pickBestEfgTrack, reelsFromGridHrefs, shortcodeToPk,
@@ -213,5 +214,23 @@ describe("portal", () => {
       { portalId: "H003", name: "Mountain Lodge Zermatt", city: null, country: null, igHint: null },
       { portalId: "H004", name: "Harbour View Inn", city: "Hobart", country: "Australia", igHint: null },
     ]);
+  });
+});
+
+describe("hotel website lookup", () => {
+  it("picks the hotel's own website, never a booking site", () => {
+    const r = [
+      { href: "https://www.booking.com/hotel/ch/central-continental.html", text: "Hotel Central Continental - Booking.com" },
+      { href: "https://www.tripadvisor.com/Hotel_Review-x", text: "Central Continental" },
+      { href: "https://www.hotel-central-continental.ch/en/rooms", text: "Hotel Central Continental Interlaken" },
+    ];
+    expect(pickWebsite(null, r, "Hotel Central Continental")).toBe("https://www.hotel-central-continental.ch/");
+    expect(pickWebsite("https://central.example/?utm=1", r, "Hotel Central Continental")).toBe("https://central.example/");
+    expect(pickWebsite("https://www.booking.com/x", r.slice(0, 2), "Hotel Central Continental")).toBeNull();
+    expect(pickWebsite(null, [{ href: "https://www.someblog.com/best", text: "Top 10 hotels" }], "Hotel Central Continental")).toBeNull();
+  });
+  it("reads account handles from links", () => {
+    expect(handlesFromHrefs(["https://www.instagram.com/hotelcentral/", "http://instagram.com/HotelCentral?hl=en", "https://www.instagram.com/p/ABC/", "https://www.instagram.com/reel/XYZ/", "https://instagram.com/explore/"]))
+      .toEqual(["hotelcentral"]);
   });
 });

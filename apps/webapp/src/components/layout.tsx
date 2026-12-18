@@ -58,8 +58,9 @@ function Banners() {
   else if (ext.tooOld) items.push({ tone: "red", text: `The Chrome extension is an old version (${h?.extVersion}). Open chrome://extensions, press ↻ on “Hotel Sourcing media engine”, then reload this page.`, ...(ext.meta?.ext_download_url ? { action: { label: "Download extension", href: ext.meta.ext_download_url } } : {}) });
   if (h && !ext.tooOld && igLoggedOut) items.push({ tone: "amber", text: "You are logged out of Instagram. Log in to continue finding and downloading videos.", action: { label: "Log in to Instagram", onClick: () => void ext.showInstagram() } });
   if (h && !ext.tooOld && !h.folderReady) items.push(h.folderName
-    ? { tone: "amber", text: `Chrome disconnected your folder “${h.folderName}”. Work continues and no clips are lost: they are copied into the folder when you reconnect it.`, action: panel("Reconnect folder") }
+    ? { tone: "gray", text: `Folder “${h.folderName}” is disconnected (Chrome does this after a restart unless you chose “Allow on every visit”). Work goes on; clips are copied in when you reconnect, and export waits for it.`, action: panel("Reconnect folder") }
     : { tone: "amber", text: "Choose the folder on your computer where finished clips are saved.", action: panel("Choose folder") });
+  if (h && !ext.tooOld && h.webAccess === false) items.push({ tone: "gray", text: "Tip: let the extension read hotel websites, so it finds each hotel's real Instagram from the link on its own website.", action: panel("Allow in the extension") });
   if (h && !h.webcodecsH264) items.push({ tone: "red", text: "This Chrome cannot make MP4 clips on this computer. Update Chrome or use another computer." });
   if (status.aiTestMode && ext.mode !== "mock") items.push({ tone: "gray", text: "Test mode: the AI is off. Videos are real, but which reels are picked and how they are cut is placeholder, not a real choice." });
   if (!items.length) return null;

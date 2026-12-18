@@ -29,7 +29,7 @@ export async function getReel(db: Db, id: string): Promise<WebReel> {
   return r as WebReel;
 }
 
-type HotelPatch = Partial<Pick<HotelRow, "status" | "ig_handle" | "ig_account_type" | "coverage" | "verdict">>;
+type HotelPatch = Partial<Pick<HotelRow, "status" | "ig_handle" | "ig_account_type" | "coverage" | "verdict">> & { ig_source?: string | null };
 export async function updateHotel(ctx: JobCtx, hotel: { id: string; status: HotelStatus }, patch: HotelPatch): Promise<void> {
   check(await ctx.supabase.from("hotels").update(patch).eq("id", hotel.id), "update hotel");
   if (patch.status && patch.status !== hotel.status) {

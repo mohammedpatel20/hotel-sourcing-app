@@ -116,6 +116,7 @@ export function HotelDetailPage() {
           {hotel.ig_handle && (
             <a href={`https://www.instagram.com/${igHandle(hotel.ig_handle)}/`} target="_blank" rel="noreferrer" className="text-xs text-blue-700 hover:underline">@{igHandle(hotel.ig_handle)}</a>
           )}
+          {hotel.ig_handle && hotel.ig_source && <AccountSource source={hotel.ig_source} />}
           {!isOwner && <Badge tone="amber" data-testid="not-owner">QC on owner's computer</Badge>}
           {showClips && <span className="ml-auto text-[13px] tabular-nums" data-testid="approved-count">Approved {approved}/{TOTAL_QUOTA}</span>}
           {isOwner && showClips && (
@@ -190,6 +191,14 @@ export function HotelDetailPage() {
       )}
     </div>
   );
+}
+
+/** Where the account came from, so it can be verified at a glance. */
+function AccountSource({ source }: { source: string }) {
+  const site = source.match(/^website (https?:\/\/\S+)/)?.[1];
+  if (site) return <a href={site} target="_blank" rel="noreferrer" className="text-xs text-emerald-700 hover:underline" data-testid="account-source">✓ linked on {new URL(site).hostname.replace(/^www\./, "")} ↗</a>;
+  const text: Record<string, string> = { you: "entered by you", import: "given with the hotel", search: "from Instagram search, please check", "website google results": "from Google results" };
+  return <span className={cn("text-xs", source === "search" ? "text-amber-700" : "text-slate-500")} data-testid="account-source">{text[source] ?? source}</span>;
 }
 
 const TILE_STATUS: Record<string, { label: string; cls: string }> = {

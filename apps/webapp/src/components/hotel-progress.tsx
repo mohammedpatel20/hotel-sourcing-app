@@ -1,7 +1,7 @@
 // Steps of one hotel + one sentence + one button. Used by the Hotels list and the hotel page.
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { startHotel, setHotelAccount, runNow } from "../lib/data";
+import { findAccountAgain, startHotel, setHotelAccount, runNow } from "../lib/data";
 import { useEngine } from "../lib/engine";
 import { useExtension } from "../lib/extension";
 import { parseIgHandle } from "../lib/format";
@@ -63,10 +63,23 @@ export function AccountForm({ hotelId, current, onDone }: { hotelId: string; cur
       setBusy(false);
     }
   }
+  async function again() {
+    setBusy(true);
+    try {
+      await findAccountAgain(hotelId);
+      await engine.start();
+      onDone();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not start the search");
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
-    <form className="flex items-center gap-1.5" data-testid="account-form" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); void save(); }}>
+    <form className="flex flex-wrap items-center gap-1.5" data-testid="account-form" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <div className="w-64"><Input aria-label="Instagram account" data-testid="account-input" placeholder={current ? `Now @${current}. Paste another` : "@hotelname or Instagram link"} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></div>
       <Button type="submit" data-testid="account-save" disabled={!handle || busy}>{busy ? "Saving…" : "Use this account"}</Button>
+      <Button variant="outline" data-testid="account-refind" disabled={busy} title="Look again: the hotel's website first, then Instagram search" onClick={() => void again()}>Find again</Button>
     </form>
   );
 }

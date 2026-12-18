@@ -6,6 +6,7 @@ import { BUILD_ID, EXT_VERSION, PORTAL_ORIGIN_KEY, isAllowedOrigin } from "./con
 import { BridgeFailure, fail, toBridgeError } from "./errors";
 import { cachedLoggedIn, igListReels, igLoginStatus, igProfile, igSearch, igShowTab, probeLoggedIn, resolveVideo } from "./ig/controller";
 import { pagePortalCards } from "./ig/page";
+import { findInstagram, hasWebAccess } from "./web/find";
 import { parsePortalCards } from "./ig/parse";
 import { OFFSCREEN_TARGET, SW_TARGET, type InternalResponse, type OffscreenMessage, type OffscreenOp, type OffscreenOps } from "./lib/internal";
 import { createLogger, since } from "./log";
@@ -86,7 +87,7 @@ async function handle(req: BridgeRequest, windowId?: number): Promise<unknown> {
         probeLoggedIn().catch(() => cachedLoggedIn()),
       ]);
       void reloadIfRebuilt();
-      return { extVersion: EXT_VERSION, protocol: PROTOCOL_VERSION, ...st, igLoggedIn };
+      return { extVersion: EXT_VERSION, protocol: PROTOCOL_VERSION, ...st, igLoggedIn, webAccess: await hasWebAccess() };
     }
     case "openSettings":
       await openPanel(windowId);
@@ -95,6 +96,7 @@ async function handle(req: BridgeRequest, windowId?: number): Promise<unknown> {
       await igShowTab();
       return { opened: true };
     case "ig.search": return igSearch(req.query);
+    case "web.findInstagram": return findInstagram(req.hotelName, req.city, req.country);
     case "ig.profile": return igProfile(req.username);
     case "ig.listReels": return igListReels(req.username, req.limit);
     case "reel.download": {

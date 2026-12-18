@@ -198,9 +198,17 @@ export async function setHotelAccount(hotelId: string, handle: string): Promise<
   if (before.ig_handle && before.ig_handle.toLowerCase() !== handle.toLowerCase()) {
     check(await supabase.from("reels").update({ discarded: true, discard_reason: "account_changed" }).eq("hotel_id", hotelId).eq("discarded", false));
   }
-  check(await supabase.from("hotels").update({ ig_handle: handle, ig_account_type: "hotel", verdict: null, status: "finding" }).eq("id", hotelId));
+  check(await supabase.from("hotels").update({ ig_handle: handle, ig_account_type: "hotel", ig_source: "you", verdict: null, status: "finding" }).eq("id", hotelId));
   log.info({ hotelId, handle }, "instagram account set by hand");
   await runNow(hotelId);
+}
+
+/** Look for the account again from scratch (website, then Instagram search); old reels of the previous account are dropped. */
+export async function findAccountAgain(hotelId: string): Promise<void> {
+  check(await supabase.from("reels").update({ discarded: true, discard_reason: "account_changed" }).eq("hotel_id", hotelId).eq("discarded", false));
+  check(await supabase.from("hotels").update({ ig_handle: null, ig_account_type: null, ig_source: null, verdict: null, status: "finding" }).eq("id", hotelId));
+  check(await supabase.rpc("web_enqueue_job", { p_type: "find_account", p_payload: { hotelId } }));
+  log.info({ hotelId }, "find account again");
 }
 
 /** Delete the hotel (cascade). Raw reels on this computer are dropped first, best effort. */

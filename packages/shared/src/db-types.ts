@@ -243,6 +243,7 @@ export type Database = {
           ig_account_type: string | null
           ig_handle: string | null
           ig_hint: string | null
+          ig_source: string | null
           name: string
           notes: string | null
           owner_id: string | null
@@ -260,6 +261,7 @@ export type Database = {
           ig_account_type?: string | null
           ig_handle?: string | null
           ig_hint?: string | null
+          ig_source?: string | null
           name: string
           notes?: string | null
           owner_id?: string | null
@@ -277,6 +279,7 @@ export type Database = {
           ig_account_type?: string | null
           ig_handle?: string | null
           ig_hint?: string | null
+          ig_source?: string | null
           name?: string
           notes?: string | null
           owner_id?: string | null

@@ -15,6 +15,7 @@ const DEFAULT_RETRY: Record<BridgeErrorCode, { retryable: boolean; retryAfterS?:
   MEDIA_UNSUPPORTED: { retryable: false },
   SPEC_FAILED: { retryable: false },
   PORTAL_NO_TAB: { retryable: false },
+  NO_PERMISSION: { retryable: false },
   INTERNAL: { retryable: true },
 };
 

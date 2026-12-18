@@ -50,6 +50,10 @@ async function render(restartEngine = false) {
   $("pick").className = st.name ? "secondary" : "";
   folderOk = st.ready;
   summary();
+  const web = await chrome.permissions.contains({ origins: ["https://*/*"] });
+  $("web-status").textContent = web ? "✓ Allowed" : "Not allowed yet: accounts are then found through Instagram search only";
+  $("web-status").className = web ? "ok" : "warn";
+  $("web-allow").hidden = web;
   await renderEngine(st.ready, restartEngine);
   const portal = (await chrome.storage.local.get(PORTAL_ORIGIN_KEY))[PORTAL_ORIGIN_KEY];
   if (typeof portal === "string") {
@@ -68,6 +72,12 @@ $("pick").addEventListener("click", async () => {
     if ((e as Error).name !== "AbortError") log.error({ err: e }, "folder pick failed");
   }
   await render(true);
+});
+
+$("web-allow").addEventListener("click", async () => {
+  const ok = await chrome.permissions.request({ origins: ["https://*/*"] });
+  log.info({ granted: ok }, "website reading permission");
+  await render();
 });
 
 $("regrant").addEventListener("click", async () => {

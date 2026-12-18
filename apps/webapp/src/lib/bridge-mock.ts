@@ -96,6 +96,8 @@ export function createMockBridge(opts: MockBridgeOptions = {}): MockBridge {
       case "ig.showTab":
       case "openSettings":
         return { opened: true };
+      case "web.findInstagram":
+        return { website: null, fromWebsite: [], fromGoogle: [], detail: "mock: no website lookup" };
       case "ig.search": {
         const q = req.query.toLowerCase();
         const exact = LISTINGS.find((l) => l.handle !== "default" && (q.includes(l.handle) || l.handle.includes(slug(q))));

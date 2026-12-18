@@ -6,7 +6,7 @@ import type { ClipRow, HotelRow, HotelStatus, JobRow, QcStatus, ReelRow, Verdict
 export type Role = "admin" | "reviewer" | "sourcer";
 export interface Profile { user_id: string; display_name: string | null; role: Role; active: boolean; created_at: string }
 
-export type WebHotel = HotelRow & { owner_id: string | null };
+export type WebHotel = HotelRow & { owner_id: string | null; ig_source?: string | null };
 export type WebReel = ReelRow & { raw_local: boolean };
 export type WebClip = ClipRow & { local_name: string | null; sha256: string | null; poster_b64: string | null; checks: SubmitCheck[] };
 export type WebJob = JobRow;

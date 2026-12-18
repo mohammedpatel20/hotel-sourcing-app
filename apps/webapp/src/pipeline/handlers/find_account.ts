@@ -1,8 +1,8 @@
 import type { BridgeResult } from "@hsa/ig-bridge";
 import type { FinderInput } from "@hsa/shared/schemas";
 import { parseIgHandle } from "../../lib/format";
-import { runFinder } from "../agents/finder";
-import { igCall } from "../bridge-call";
+import { nameMatch, runFinder } from "../agents/finder";
+import { callBridge, igCall, LeaseLostError } from "../bridge-call";
 import { enqueue, getHotel, updateHotel } from "../db";
 import { BridgeCallError } from "../errors";
 import type { JobCtx, JobHandler } from "../types";
@@ -23,6 +23,31 @@ async function lookUp(ctx: JobCtx, username: string): Promise<Candidate | "unkno
     ctx.log.info({ username, err }, "profile check failed");
     return err.code === "IG_NOT_FOUND" ? null : "unknown";
   }
+}
+
+/**
+ * The hotel's website (via Google) links its Instagram. Accounts linked from the website are checked on Instagram in the
+ * order of how well they match the hotel name; Google's own Instagram results count only with a clear name match.
+ * null = nothing usable (no permission, no website, no link): the other ways run.
+ */
+async function viaWebsite(ctx: JobCtx, hotel: { name: string; city: string | null; country: string | null }): Promise<{ profile: Candidate; website: string } | null> {
+  let r;
+  try {
+    r = await callBridge(ctx, { kind: "web.findInstagram", hotelName: hotel.name.slice(0, 200), city: hotel.city, country: hotel.country });
+  } catch (err) {
+    if (err instanceof LeaseLostError) throw err;
+    ctx.log.info({ err }, "website lookup not available");
+    return null;
+  }
+  ctx.log.info({ website: r.website, fromWebsite: r.fromWebsite, fromGoogle: r.fromGoogle, detail: r.detail }, "website lookup");
+  const score = (h: string) => nameMatch(hotel.name, { handle: h });
+  const tries = [...[...r.fromWebsite].sort((a, b) => score(b) - score(a)), ...r.fromGoogle.filter((h) => score(h) >= 0.75 && !r.fromWebsite.includes(h))].slice(0, 3);
+  for (const h of tries) {
+    const p = await lookUp(ctx, h);
+    if (p === "unknown") return { profile: { username: h, fullName: null, isVerified: false, followers: null, bio: null, externalUrl: null, isPrivate: false }, website: r.website ?? "google" };
+    if (p) return { profile: p, website: r.fromWebsite.includes(h) ? r.website! : "google results" };
+  }
+  return null;
 }
 
 /** Name + city, then the name alone. Search not working = no candidates: the user is asked for the account (no silent retries). */
@@ -46,6 +71,7 @@ export const handleFindAccount: JobHandler<"find_account"> = async (job, ctx) =>
   const current = { id: hotel.id, status: hotel.status };
 
   let handle = hotel.ig_handle;
+  let source: string | null = null;
   let accountType = hotel.ig_account_type;
   if (!handle || !accountType || accountType === "none") {
     if (current.status === "new") await updateHotel(ctx, current, { status: "finding" });
@@ -57,7 +83,21 @@ export const handleFindAccount: JobHandler<"find_account"> = async (job, ctx) =>
       else if (known) found = [known];
     }
     const hintWorks = found.length > 0;
-    if (!hintWorks) found = await search(ctx, hotel.name, hotel.city);
+    // Best evidence after a given account: the Instagram link on the hotel's own website (found through Google).
+    let trusted: string | null = hintWorks ? hint : null;
+    source = hintWorks ? "import" : null;
+    if (!trusted) {
+      const site = await viaWebsite(ctx, hotel);
+      if (site) {
+        found = [site.profile];
+        trusted = site.profile.username;
+        source = `website ${site.website}`;
+      }
+    }
+    if (!trusted) {
+      found = await search(ctx, hotel.name, hotel.city);
+      source = "search";
+    }
     const candidates: FinderInput["candidates"] = found
       .filter((c) => !c.isPrivate)
       .slice(0, MAX_CANDIDATES)
@@ -72,20 +112,21 @@ export const handleFindAccount: JobHandler<"find_account"> = async (job, ctx) =>
       handle = null;
       accountType = "none";
     } else {
-      const r = await runFinder({ hotelName: hotel.name, city: hotel.city, country: hotel.country, igHint: hint, candidates }, llmCtx(job, ctx));
+      const r = await runFinder({ hotelName: hotel.name, city: hotel.city, country: hotel.country, igHint: trusted, candidates }, llmCtx(job, ctx));
       handle = r.output.handle;
       accountType = r.output.accountType;
       ctx.log.info({ handle, accountType, confidence: r.output.confidence, evidence: r.output.evidence }, "finder result");
-      if (hintWorks) {
-        handle = hint; // given with the hotel and it exists: use it; the Finder only tells hotel from chain
+      if (trusted) {
+        handle = trusted; // given with the hotel or linked from its website: use it; the Finder only tells hotel from chain
         if (accountType === "none") accountType = "hotel";
+        if (source?.startsWith("website") && nameMatch(hotel.name, { handle: trusted }) < 0.34) accountType = "chain"; // brand account
       }
     }
     if (handle && !IG_HANDLE_RE.test(handle)) {
       ctx.log.warn({ handle }, "finder handle is not a valid IG handle");
       handle = null;
     }
-    if (handle && !hintWorks && !(await lookUp(ctx, handle))) handle = null;
+    if (handle && !trusted && !(await lookUp(ctx, handle))) handle = null;
   } else {
     ctx.log.info({ handle, accountType }, "hotel already has an account; skipping Finder");
   }
@@ -95,6 +136,6 @@ export const handleFindAccount: JobHandler<"find_account"> = async (job, ctx) =>
     await updateHotel(ctx, current, { ig_handle: null, ig_account_type: "none", verdict: "not_found", status: "not_found" });
     return;
   }
-  await updateHotel(ctx, current, { ig_handle: handle, ig_account_type: accountType, status: "listing" });
+  await updateHotel(ctx, current, { ig_handle: handle, ig_account_type: accountType, status: "listing", ...(source ? { ig_source: source } : {}) });
   await enqueue(db, { type: "list_reels", payload: { hotelId: hotel.id, handle, limit: 60 } }, { dedupeKey: `list_reels:${hotel.id}:${job.id}` });
 };
