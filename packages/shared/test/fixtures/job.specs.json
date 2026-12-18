@@ -1,0 +1,9 @@
+[
+  { "type": "find_account", "payload": { "hotelId": "db6c01d7-ca11-4613-96f5-0331999c4295" } },
+  { "type": "list_reels", "payload": { "hotelId": "db6c01d7-ca11-4613-96f5-0331999c4295", "handle": "mercurejebelhafeet", "limit": 60 } },
+  { "type": "scout_reels", "payload": { "hotelId": "db6c01d7-ca11-4613-96f5-0331999c4295" } },
+  { "type": "download_reel", "payload": { "hotelId": "db6c01d7-ca11-4613-96f5-0331999c4295", "reelId": "4e569ba5-ccf0-4414-97d4-55d25daf14dd", "igCode": "C1a2B3c4D5e", "category": "Views", "slot": 1, "version": 1 } },
+  { "type": "inspect_and_cut", "payload": { "hotelId": "db6c01d7-ca11-4613-96f5-0331999c4295", "reelId": "4e569ba5-ccf0-4414-97d4-55d25daf14dd", "category": "Views", "slot": 1, "version": 1 } },
+  { "type": "revise_clip", "payload": { "hotelId": "db6c01d7-ca11-4613-96f5-0331999c4295", "clipId": "0d38493a-1243-49c5-aa00-aade781ab970", "remark": "logo at the end, cut the last 2 seconds" } },
+  { "type": "export_hotel", "payload": { "hotelId": "db6c01d7-ca11-4613-96f5-0331999c4295", "portalId": "H007", "target": "local" } }
+]

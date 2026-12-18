@@ -1,0 +1,10 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "baseUrl": ".",
+    "paths": { "@playwright/test": ["../../../apps/web/node_modules/@playwright/test"] }
+  },
+  "include": ["e2e", "pw.ts", "../playwright.config.ts"]
+}

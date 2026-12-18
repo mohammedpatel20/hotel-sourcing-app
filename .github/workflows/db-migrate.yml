@@ -1,0 +1,49 @@
+# Apply supabase/migrations to the HOSTED project. Manual only. Never seeds (no --include-seed, no db reset).
+# Secrets: SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD. Variable: SUPABASE_PROJECT_REF. See docs/web/DEPLOY.md.
+name: db-migrate
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only list the migrations that would be applied
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-migrate
+  cancel-in-progress: false
+
+jobs:
+  push:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+    steps:
+      - name: Check config
+        run: |
+          fail=0
+          for v in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_REF; do
+            [ -n "${!v}" ] || { echo "::error::$v is not set"; fail=1; }
+          done
+          exit $fail
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.75.0
+      - name: Link hosted project
+        run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+      - name: Pending migrations (dry run)
+        run: supabase db push --dry-run --password "$SUPABASE_DB_PASSWORD"
+      - name: Apply migrations
+        if: ${{ !inputs.dry_run }}
+        run: supabase db push --password "$SUPABASE_DB_PASSWORD"
+      - name: Migration list
+        if: always()
+        run: supabase migration list --password "$SUPABASE_DB_PASSWORD" || true

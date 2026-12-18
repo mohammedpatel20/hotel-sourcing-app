@@ -1,0 +1,162 @@
+{
+  "agent": "scout",
+  "mode": "replay",
+  "adapter": "real",
+  "smoke": true,
+  "llm": {
+    "calls": 6,
+    "costUsd": 0,
+    "sources": {}
+  },
+  "labelled": 40,
+  "templateRowsSkipped": 0,
+  "missingMedia": 0,
+  "scored": 6,
+  "keepAccuracy": {
+    "n": 4,
+    "total": 6,
+    "pct": 66.7
+  },
+  "categoryAccuracy": {
+    "n": 0,
+    "total": 6,
+    "pct": 0
+  },
+  "perCode": [
+    {
+      "code": "dark",
+      "support": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "precision": null,
+      "recall": null
+    },
+    {
+      "code": "grading",
+      "support": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "precision": null,
+      "recall": null
+    },
+    {
+      "code": "text",
+      "support": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "precision": null,
+      "recall": null
+    },
+    {
+      "code": "logo",
+      "support": 0,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0,
+      "recall": null
+    },
+    {
+      "code": "split",
+      "support": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "precision": null,
+      "recall": null
+    },
+    {
+      "code": "static",
+      "support": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "precision": null,
+      "recall": null
+    },
+    {
+      "code": "faces",
+      "support": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "precision": null,
+      "recall": null
+    },
+    {
+      "code": "swimwear",
+      "support": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "precision": null,
+      "recall": null
+    },
+    {
+      "code": "landscape",
+      "support": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "precision": null,
+      "recall": null
+    },
+    {
+      "code": "low_quality",
+      "support": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "precision": null,
+      "recall": null
+    },
+    {
+      "code": "ad",
+      "support": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "precision": null,
+      "recall": null
+    },
+    {
+      "code": "generic",
+      "support": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "precision": null,
+      "recall": null
+    },
+    {
+      "code": "party",
+      "support": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "precision": null,
+      "recall": null
+    },
+    {
+      "code": "transition",
+      "support": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "precision": null,
+      "recall": null
+    },
+    {
+      "code": "wrong_hotel",
+      "support": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "precision": null,
+      "recall": null
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hotel Sourcing extension settings</title>
+<link rel="stylesheet" href="settings.css">
+</head>
+<body>
+<main>
+  <h1>Hotel Sourcing</h1>
+  <p id="summary" class="summary" data-testid="summary">Checking…</p>
+
+  <section>
+    <h2>1. Folder for finished clips</h2>
+    <p><strong id="folder-status" data-testid="folder-status">checking…</strong></p>
+    <button id="regrant" data-testid="regrant-folder" hidden>Reconnect folder</button>
+    <button id="pick" data-testid="pick-folder">Choose folder</button>
+    <p id="folder-tip" class="muted" hidden>When Chrome asks, pick <strong>“Allow on every visit”</strong>. With “Allow this time” Chrome disconnects the folder again later.</p>
+  </section>
+
+  <section>
+    <h2>2. Instagram</h2>
+    <p><strong id="ig-status" data-testid="ig-status">not checked yet</strong></p>
+    <button id="ig-login" data-testid="ig-login">Open Instagram to log in</button>
+    <button id="ig-check" class="secondary" data-testid="ig-check">Check login</button>
+    <p class="muted">Uses your own login in one pinned Instagram tab. Please leave that tab open.</p>
+  </section>
+
+  <details data-testid="advanced">
+    <summary>Advanced</summary>
+    <section>
+      <h2>Client Portal</h2>
+      <p>Address of the Client Portal, for “Import from Client Portal”. Chrome will ask to allow access to that site only.</p>
+      <form id="portal-form">
+        <input id="portal" type="url" placeholder="https://portal.example.com" required>
+        <button type="submit">Save</button>
+      </form>
+      <p id="portal-status" class="muted"></p>
+    </section>
+    <section>
+      <h2>Technical details <button id="act-clear" class="secondary small">Clear</button></h2>
+      <p class="muted">Version <span id="version"></span> · ID <code id="extid"></code> · folder in engine: <strong id="engine-folder" data-testid="engine-folder">checking…</strong></p>
+      <ol id="activity" data-testid="activity" class="activity"><li class="muted">Nothing yet.</li></ol>
+    </section>
+  </details>
+</main>
+<script type="module" src="settings.js"></script>
+</body>
+</html>

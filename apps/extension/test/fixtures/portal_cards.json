@@ -1,0 +1,51 @@
+[
+ {
+  "id": "H001",
+  "text": "#H001\nAzure Bay Resort & Spa\nKrabi, Thailand\nHotel IG\nChain IG\n4.6 \u2605",
+  "links": [
+   {
+    "href": "https://www.instagram.com/azure_bay_resort/",
+    "label": "Hotel IG"
+   },
+   {
+    "href": "https://www.instagram.com/azurehotels/?hl=en",
+    "label": "Chain IG"
+   }
+  ]
+ },
+ {
+  "id": "H002",
+  "text": "#H002\nCity Loft Hotel\nLisbon, Portugal\nChain IG",
+  "links": [
+   {
+    "href": "https://instagram.com/loftgroup",
+    "label": "Chain IG"
+   }
+  ]
+ },
+ {
+  "id": "H003",
+  "text": "#H003\nMountain Lodge Zermatt\nNo Instagram link",
+  "links": []
+ },
+ {
+  "id": "H001",
+  "text": "#H001\nAzure Bay Resort & Spa",
+  "links": []
+ },
+ {
+  "id": "X9",
+  "text": "not a hotel",
+  "links": []
+ },
+ {
+  "id": "H004",
+  "text": "#H004\nHarbour View Inn\nHobart, Australia\nHotel IG",
+  "links": [
+   {
+    "href": "https://www.instagram.com/p/DTSmK8LjDqL/",
+    "label": "Hotel IG"
+   }
+  ]
+ }
+]

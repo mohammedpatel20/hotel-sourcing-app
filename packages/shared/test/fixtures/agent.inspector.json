@@ -1,0 +1,1 @@
+{ "keep": true, "category": "Views", "cuts": [{ "start": 1.2, "end": 9.8 }, { "start": 11.0, "end": 16.5 }], "issues": ["transition"] }

@@ -1,0 +1,5 @@
+[
+  { "clipId": "0d38493a-1243-49c5-aa00-aade781ab970", "action": "approve", "rating": 5 },
+  { "clipId": "0d38493a-1243-49c5-aa00-aade781ab970", "action": "needs_editing", "rating": 3, "remark": "trim the logo at the end" },
+  { "clipId": "0d38493a-1243-49c5-aa00-aade781ab970", "action": "reject", "remark": "faces to camera" }
+]

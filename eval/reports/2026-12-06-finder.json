@@ -1,0 +1,435 @@
+{
+  "agent": "finder",
+  "mode": "replay",
+  "adapter": "real",
+  "smoke": false,
+  "llm": {
+    "calls": 50,
+    "costUsd": 0,
+    "sources": {
+      "synthetic": 50
+    }
+  },
+  "n": 50,
+  "handle": {
+    "n": 4,
+    "total": 30,
+    "pct": 13.3
+  },
+  "chainOnly": {
+    "count": 20,
+    "handleMatched": 0
+  },
+  "accountType": {
+    "n": 24,
+    "total": 50,
+    "pct": 48
+  },
+  "verdict": {
+    "n": 0,
+    "total": 0,
+    "pct": null
+  },
+  "rows": [
+    {
+      "hotelId": "H007",
+      "expHandle": "accor",
+      "expType": "chain",
+      "expVerdict": null,
+      "gotHandle": "mercuregrandjebelhafeetalainho",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H009",
+      "expHandle": "centara_korat",
+      "expType": "hotel",
+      "expVerdict": "skip",
+      "gotHandle": "centarakorat",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H012",
+      "expHandle": "premierhotelcabinosaka",
+      "expType": "hotel",
+      "expVerdict": "skip",
+      "gotHandle": "premierhotelcabinpresidentosak",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H018",
+      "expHandle": "glam.hotelmilano",
+      "expType": "hotel",
+      "expVerdict": "skip",
+      "gotHandle": "hotelglammilano",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H020",
+      "expHandle": "hotelmi",
+      "expType": "hotel",
+      "expVerdict": "go",
+      "gotHandle": "hotelmibencoolen",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H021",
+      "expHandle": "l7_hotels",
+      "expType": "chain",
+      "expVerdict": null,
+      "gotHandle": "l7haeundaebylottehotels",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H030",
+      "expHandle": "barcelohotelsresorts",
+      "expType": "chain",
+      "expVerdict": null,
+      "gotHandle": "barcelsants",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H035",
+      "expHandle": null,
+      "expType": "none",
+      "expVerdict": "not_found",
+      "gotHandle": "hotelcentralcontinental",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H036",
+      "expHandle": "dorint_hotels",
+      "expType": "chain",
+      "expVerdict": null,
+      "gotHandle": "essentialbydorintinterlaken",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H039",
+      "expHandle": "stayvillage",
+      "expType": "chain",
+      "expVerdict": null,
+      "gotHandle": "villagehotelbugisbyfareasthosp",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H042",
+      "expHandle": "viewhotels.official",
+      "expType": "chain",
+      "expVerdict": null,
+      "gotHandle": "ryogokuviewhotel",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H046",
+      "expHandle": null,
+      "expType": "none",
+      "expVerdict": "not_found",
+      "gotHandle": "hoteldellenazioni",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H049",
+      "expHandle": "restdetailhuahin",
+      "expType": "hotel",
+      "expVerdict": "go",
+      "gotHandle": "restdetailhotelhuahin",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H051",
+      "expHandle": "rovehotels",
+      "expType": "chain",
+      "expVerdict": null,
+      "gotHandle": "rovedowntowndubai",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H062",
+      "expHandle": "achotel_kuantan",
+      "expType": "hotel",
+      "expVerdict": "go",
+      "gotHandle": "achotelbymarriottkuantan",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H071",
+      "expHandle": "citadines.namba.osaka",
+      "expType": "hotel",
+      "expVerdict": "skip",
+      "gotHandle": "citadinesnambaosaka",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H072",
+      "expHandle": "daiwaroynet.jp",
+      "expType": "chain",
+      "expVerdict": null,
+      "gotHandle": "daiwaroynethoteltokyokyobaship",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H078",
+      "expHandle": "pullmanbrusselscentremidi",
+      "expType": "hotel",
+      "expVerdict": "skip",
+      "gotHandle": "pullmanbrusselscentremidi",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H080",
+      "expHandle": "avanifrankfurt",
+      "expType": "hotel",
+      "expVerdict": "skip",
+      "gotHandle": "avanifrankfurtcityhotel",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H089",
+      "expHandle": "shibuya_excel_hotel_tokyu",
+      "expType": "hotel",
+      "expVerdict": "go",
+      "gotHandle": "shibuyaexcelhoteltokyu",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H092",
+      "expHandle": "premierinn",
+      "expType": "chain",
+      "expVerdict": null,
+      "gotHandle": "premierinnoxfordcitycentrewest",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H105",
+      "expHandle": "solare_hotels",
+      "expType": "chain",
+      "expVerdict": null,
+      "gotHandle": "migliorehotelseoulmyeongdong",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H108",
+      "expHandle": "premierinngulf",
+      "expType": "chain",
+      "expVerdict": null,
+      "gotHandle": "premierinndubaibarshaheights",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H109",
+      "expHandle": "wyndhamhotels",
+      "expType": "chain",
+      "expVerdict": null,
+      "gotHandle": "hhotelsalzburg",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H114",
+      "expHandle": "sapporoexcelhoteltokyu",
+      "expType": "hotel",
+      "expVerdict": "skip",
+      "gotHandle": "sapporoexcelhoteltokyu",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H127",
+      "expHandle": "muji_hotel",
+      "expType": "chain",
+      "expVerdict": null,
+      "gotHandle": "mujihotelginza",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H128",
+      "expHandle": "premierinngulf",
+      "expType": "chain",
+      "expVerdict": null,
+      "gotHandle": "premierinndubaialjaddaf",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H130",
+      "expHandle": "mo_guangzhou",
+      "expType": "hotel",
+      "expVerdict": "skip",
+      "gotHandle": "mandarinorientalguangzhou",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H135",
+      "expHandle": "radissonblu.jeddahcorniche",
+      "expType": "hotel",
+      "expVerdict": "go",
+      "gotHandle": "radissonbluhoteljeddahcorniche",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H139",
+      "expHandle": "ibis_seoul_myeongdong",
+      "expType": "hotel",
+      "expVerdict": "go",
+      "gotHandle": "ibisambassadorseoulmyeongdong",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H142",
+      "expHandle": "accor",
+      "expType": "chain",
+      "expVerdict": null,
+      "gotHandle": "peacehotelbeijing",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H148",
+      "expHandle": "leroyalmeridiendoha",
+      "expType": "hotel",
+      "expVerdict": "go",
+      "gotHandle": "leroyalmridienplacevendmelusai",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H153",
+      "expHandle": "tokyustay_japan_travel",
+      "expType": "chain",
+      "expVerdict": null,
+      "gotHandle": "tokyustayshinjuku",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H156",
+      "expHandle": "konvinhotel",
+      "expType": "hotel",
+      "expVerdict": "skip",
+      "gotHandle": "konvinhotelbyreykjavikkeflavik",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H158",
+      "expHandle": "hotelmonte_hermana_tokyo",
+      "expType": "hotel",
+      "expVerdict": "skip",
+      "gotHandle": "hotelmontehermanatokyo",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H159",
+      "expHandle": "ihghotels",
+      "expType": "chain",
+      "expVerdict": null,
+      "gotHandle": "anacrowneplazahotelgrandcourtn",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H161",
+      "expHandle": "fourpointsdubai",
+      "expType": "hotel",
+      "expVerdict": "skip",
+      "gotHandle": "fourpointsbysheratonsheikhzaye",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H162",
+      "expHandle": null,
+      "expType": "none",
+      "expVerdict": "not_found",
+      "gotHandle": "ocloudhotelgangnam",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H163",
+      "expHandle": "discoverasr",
+      "expType": "chain",
+      "expVerdict": null,
+      "gotHandle": "citadinesonbourkemelbourne",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H167",
+      "expHandle": "keioplazahotelsapporo",
+      "expType": "hotel",
+      "expVerdict": "skip",
+      "gotHandle": "keioplazahotelsapporo",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H172",
+      "expHandle": "conradkualalumpur",
+      "expType": "hotel",
+      "expVerdict": "skip",
+      "gotHandle": "conradkualalumpur",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H173",
+      "expHandle": "xpress.centralstation",
+      "expType": "hotel",
+      "expVerdict": "skip",
+      "gotHandle": "comforthotelxpresscentralstati",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H174",
+      "expHandle": null,
+      "expType": "none",
+      "expVerdict": "not_found",
+      "gotHandle": "vesselinnsapporonakajimapark",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H180",
+      "expHandle": "stayvillage",
+      "expType": "chain",
+      "expVerdict": null,
+      "gotHandle": "fareastvillagehotelyokohama",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H187",
+      "expHandle": null,
+      "expType": "none",
+      "expVerdict": "not_found",
+      "gotHandle": "kissgardenhomechichotel",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H189",
+      "expHandle": "holidayvillajohorbahru",
+      "expType": "hotel",
+      "expVerdict": "skip",
+      "gotHandle": "holidayvillajohorbahrucitycent",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H192",
+      "expHandle": "holidayinnabudhabi",
+      "expType": "hotel",
+      "expVerdict": "skip",
+      "gotHandle": "holidayinnabudhabibyihg",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H193",
+      "expHandle": "vic3bangkokhotel",
+      "expType": "hotel",
+      "expVerdict": "go",
+      "gotHandle": "vic3bangkok",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H195",
+      "expHandle": "choicehotels",
+      "expType": "chain",
+      "expVerdict": null,
+      "gotHandle": "comforthotelcentralinternation",
+      "gotType": "hotel"
+    },
+    {
+      "hotelId": "H198",
+      "expHandle": null,
+      "expType": "none",
+      "expVerdict": "not_found",
+      "gotHandle": "thejewelhotel",
+      "gotType": "hotel"
+    }
+  ]
+}

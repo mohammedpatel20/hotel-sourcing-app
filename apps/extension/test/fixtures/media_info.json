@@ -1,0 +1,47 @@
+{
+ "items": [
+  {
+   "pk": "3500000000000000001",
+   "id": "3500000000000000001_1234567890",
+   "code": "DTSmK8LjDqL",
+   "media_type": 2,
+   "product_type": "clips",
+   "taken_at": 1764950400,
+   "video_duration": 14.233,
+   "original_width": 1080,
+   "original_height": 1920,
+   "has_audio": true,
+   "video_dash_manifest": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" minBufferTime=\"PT1.500S\" type=\"static\" mediaPresentationDuration=\"PT0H0M14.233S\" maxSegmentDuration=\"PT0H0M2.000S\" profiles=\"urn:mpeg:dash:profile:isoff-on-demand:2011,http://dashif.org/guidelines/dash264\">\n<Period duration=\"PT0H0M14.233S\">\n<AdaptationSet segmentAlignment=\"true\" maxWidth=\"1080\" maxHeight=\"1920\" maxFrameRate=\"30\" par=\"9:16\" lang=\"und\" subsegmentAlignment=\"true\" subsegmentStartsWithSAP=\"1\">\n<Representation id=\"1080p\" mimeType=\"video/mp4\" codecs=\"avc1.640028\" width=\"1080\" height=\"1920\" frameRate=\"30\" sar=\"1:1\" startWithSAP=\"1\" bandwidth=\"2802341\" FBQualityClass=\"hd\" FBQualityLabel=\"1080p\">\n<BaseURL>https://scontent-sin6-2.cdninstagram.com/o1/v/t2/f2/m78/v1080.mp4?_nc_cat=1&amp;efg=eyJ2ZW5jb2RlX3RhZyI6ImRhc2hfaDI2NC1iYXNpYy1nZW4yXzEwODBwIn0&amp;oh=00_C&amp;oe=6760</BaseURL>\n<SegmentBase indexRangeExact=\"true\" indexRange=\"908-1011\" FBFirstSegmentRange=\"1012-180221\"><Initialization range=\"0-907\"/></SegmentBase>\n</Representation>\n<Representation id=\"720p\" mimeType=\"video/mp4\" codecs=\"avc1.64001f\" width=\"720\" height=\"1280\" frameRate=\"30\" sar=\"1:1\" startWithSAP=\"1\" bandwidth=\"1301233\" FBQualityClass=\"hd\" FBQualityLabel=\"720p\">\n<BaseURL>https://scontent-sin6-2.cdninstagram.com/o1/v/t2/f2/m78/v720.mp4?efg=x&amp;oh=00_D&amp;oe=6760</BaseURL>\n<SegmentBase indexRangeExact=\"true\" indexRange=\"908-1011\"><Initialization range=\"0-907\"/></SegmentBase>\n</Representation>\n</AdaptationSet>\n<AdaptationSet segmentAlignment=\"true\" lang=\"und\" subsegmentAlignment=\"true\" subsegmentStartsWithSAP=\"1\">\n<Representation id=\"audio\" mimeType=\"audio/mp4\" codecs=\"mp4a.40.5\" audioSamplingRate=\"44100\" startWithSAP=\"1\" bandwidth=\"49733\">\n<AudioChannelConfiguration schemeIdUri=\"urn:mpeg:dash:23003:3:audio_channel_configuration:2011\" value=\"2\"/>\n<BaseURL>https://scontent-sin6-2.cdninstagram.com/o1/v/t2/f2/m69/audio.mp4?oh=00_E&amp;oe=6760</BaseURL>\n<SegmentBase indexRangeExact=\"true\" indexRange=\"824-915\"><Initialization range=\"0-823\"/></SegmentBase>\n</Representation>\n</AdaptationSet>\n</Period>\n</MPD>",
+   "video_versions": [
+    {
+     "type": 101,
+     "width": 720,
+     "height": 1280,
+     "url": "https://scontent-sin6-2.cdninstagram.com/o1/v/t16/f2/m86/p720.mp4?oh=00_F&oe=6760",
+     "id": "1"
+    },
+    {
+     "type": 102,
+     "width": 480,
+     "height": 854,
+     "url": "https://scontent-sin6-2.cdninstagram.com/o1/v/t16/f2/m86/p480.mp4?oh=00_G&oe=6760",
+     "id": "2"
+    }
+   ],
+   "image_versions2": {
+    "candidates": [
+     {
+      "width": 1080,
+      "height": 1920,
+      "url": "https://scontent.cdninstagram.com/a_n.jpg"
+     }
+    ]
+   }
+  }
+ ],
+ "num_results": 1,
+ "more_available": false,
+ "auto_load_more_enabled": false,
+ "showQRModal": false,
+ "status": "ok"
+}
