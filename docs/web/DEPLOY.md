@@ -25,7 +25,7 @@ Repo -> **Settings -> Secrets and variables -> Actions**.
 | `VITE_SUPABASE_URL` | variable | pages-deploy, extension-release | `https://<project-ref>.supabase.co` |
 | `VITE_SUPABASE_ANON_KEY` | variable | pages-deploy | Supabase -> Project Settings -> API -> **anon / publishable** key (public). The workflow refuses a service-role/secret key. |
 | `VITE_EXTENSION_ID` | variable (optional) | pages-deploy | defaults to `apps/extension/EXTENSION_ID` (`fohmobnmgijkpiplkbppnbhgdpdncook`) |
-| `EXT_PAGES_ORIGIN` | variable | extension-release | exact web app origin, e.g. `https://<owner>.github.io` (no path, no trailing slash). Release fails if missing. |
+| `EXT_PAGES_ORIGIN` | variable | extension-release | exact web app origin (no path, no trailing slash). Defaults to `https://<owner>.github.io`, the GitHub Pages origin. |
 | `EXT_EXTRA_ORIGINS` | variable (optional) | extension-release | comma list of more exact origins (custom domain) |
 | `SUPABASE_PROJECT_REF` | variable | db-migrate | the project ref (the `<ref>` in the URL) |
 | `SUPABASE_ACCESS_TOKEN` | **secret** | db-migrate | supabase.com -> Account -> Access Tokens -> new token "github-db-migrate" |
@@ -67,9 +67,9 @@ The **first** user created in the project becomes `admin` and active automatical
 6. Local dev: mails go to mailpit (http://127.0.0.1:55324). Local GoTrue only redirects to the host of `site_url` in `supabase/config.toml` (127.0.0.1), so a reset mail requested from `http://localhost:3200` links to the MVP Site URL; open the app via `http://127.0.0.1:3200` or paste the `#access_token=...` part after the app URL. e2e: `apps/webapp/e2e/auth-links.spec.ts`.
 
 ## 5. Release the extension
-1. Set `EXT_PAGES_ORIGIN` (section 2).
+1. Only for a custom domain: set `EXT_PAGES_ORIGIN` (section 2); by default the release trusts `https://<owner>.github.io`.
 2. Bump `"version"` in `apps/extension/package.json` if needed, merge to `main`, then tag and push:
-   `git tag ext-v0.1.0 && git push origin ext-v0.1.0` (tag must equal `ext-v<package version>`, else the workflow stops).
+   `git tag ext-v0.2.2 && git push origin ext-v0.2.2` (tag must equal `ext-v<package version>`, else the workflow stops).
 3. The workflow builds, checks the extension ID is still `fohmobnmgijkpiplkbppnbhgdpdncook` (it comes from the committed **public** key `apps/extension/manifest.key.pub`; no private key is needed for unpacked installs), checks the origin is in `externally_connectable`, zips `dist/` and creates a Release with `hsa-extension-<version>.zip`. On a private repo the Release and its download are visible only to people with repo access, so each team member needs read access to the repo (or you send them the zip).
 4. If `SUPABASE_SERVICE_ROLE_KEY` is set, `app_meta.latest_ext_version` and `ext_download_url` are updated, and the web app shows "extension update available" to everyone on an older version. Otherwise run the SQL in RUNBOOK_WEB.md.
 5. Install on each machine: docs/web/EXTENSION_INSTALL.md.

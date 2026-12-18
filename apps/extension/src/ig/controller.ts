@@ -98,9 +98,16 @@ async function exec<A extends unknown[], R>(tabId: number, func: (...args: A) =>
   }
 }
 
+/** Login state of the tab. A page scripts cannot read (browser error page: offline, DNS) counts as logged out of nothing: IG_NO_TAB. */
+async function sessionOf(tabId: number): Promise<{ loggedIn: boolean; path: string }> {
+  const s = await exec(tabId, pageSessionState, []);
+  if (!s || typeof s.loggedIn !== "boolean") throw fail("IG_NO_TAB", "the Instagram tab shows no Instagram page (offline?)");
+  return s;
+}
+
 /** Throws IG_LOGGED_OUT / IG_CHALLENGE from the tab's current state. */
 async function checkSession(tabId: number): Promise<void> {
-  const s = await exec(tabId, pageSessionState, []);
+  const s = await sessionOf(tabId);
   if (/^\/(challenge|checkpoint)\b/.test(s.path)) { await setLoggedIn(true); throw fail("IG_CHALLENGE", "instagram shows a challenge/checkpoint"); }
   await setLoggedIn(s.loggedIn);
   if (!s.loggedIn) throw fail("IG_LOGGED_OUT", "log into Instagram in this Chrome profile");
@@ -111,7 +118,7 @@ export async function probeLoggedIn(): Promise<boolean | null> {
   const id = await existingTab();
   if (id === null) return cachedLoggedIn();
   try {
-    const s = await exec(id, pageSessionState, []);
+    const s = await sessionOf(id);
     await setLoggedIn(s.loggedIn);
     return s.loggedIn;
   } catch { return cachedLoggedIn(); }
@@ -121,7 +128,8 @@ export async function probeLoggedIn(): Promise<boolean | null> {
 export async function igLoginStatus(open: boolean): Promise<{ loggedIn: boolean | null; challenge: boolean; verified?: boolean; detail?: string }> {
   const id = open ? await ensureTab() : await existingTab();
   if (id === null) return { loggedIn: await cachedLoggedIn(), challenge: false };
-  const s = await exec(id, pageSessionState, []);
+  let s: { loggedIn: boolean; path: string };
+  try { s = await sessionOf(id); } catch { return { loggedIn: await cachedLoggedIn(), challenge: false }; }
   const challenge = /^\/(challenge|checkpoint)\b/.test(s.path);
   if (!open || challenge || !s.loggedIn) {
     await setLoggedIn(challenge || s.loggedIn);
@@ -158,7 +166,7 @@ export async function igShowTab(): Promise<void> {
   const t = await chrome.tabs.update(id, { active: true });
   await waitComplete(id);
   // Logged out: go to the login page. Instagram sends a session that does work straight back to the home page.
-  if (!(await exec(id, pageSessionState, [])).loggedIn) await chrome.tabs.update(id, { url: `${IG_ORIGIN}/accounts/login/` });
+  if (!(await sessionOf(id)).loggedIn) await chrome.tabs.update(id, { url: `${IG_ORIGIN}/accounts/login/` });
   if (t?.windowId !== undefined) await chrome.windows.update(t.windowId, { focused: true });
 }
 

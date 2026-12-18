@@ -30,7 +30,12 @@ jobs:
     steps:
       - name: Check origin variable
         run: |
-          [ -n "$EXT_PAGES_ORIGIN" ] || { echo "::error::repository variable EXT_PAGES_ORIGIN is not set (e.g. https://<owner>.github.io)"; exit 1; }
+          if [ -z "$EXT_PAGES_ORIGIN" ]; then
+            # Default: the GitHub Pages origin of this repo's owner (where pages-deploy publishes the web app).
+            EXT_PAGES_ORIGIN="https://$(tr '[:upper:]' '[:lower:]' <<<"${{ github.repository_owner }}").github.io"
+            echo "::notice::EXT_PAGES_ORIGIN not set; using $EXT_PAGES_ORIGIN"
+            echo "EXT_PAGES_ORIGIN=$EXT_PAGES_ORIGIN" >> "$GITHUB_ENV"
+          fi
           [[ "$EXT_PAGES_ORIGIN" =~ ^https://[a-z0-9.-]+(:[0-9]+)?$ ]] || { echo "::error::EXT_PAGES_ORIGIN must be an exact https origin without path, got '$EXT_PAGES_ORIGIN'"; exit 1; }
       - uses: actions/checkout@v4
       - name: Tag matches package version
