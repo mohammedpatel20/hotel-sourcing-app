@@ -44,7 +44,7 @@ Variables are visible to anyone with repo read access; that is intended (they en
 6. **SQL editor** (dashboard, logged in as you), run once:
    ```sql
    insert into public.app_meta (id, min_ext_version, latest_ext_version, ext_download_url, min_app_version)
-   values (1, '0.1.0', '0.1.0', null, '0.1.0') on conflict (id) do nothing;
+   values (1, '0.2.2', '0.2.2', null, '0.1.0') on conflict (id) do nothing;
    insert into public.app_secrets (name, value) values ('anthropic_api_key', 'PASTE-KEY-HERE')
    on conflict (name) do update set value = excluded.value;
    ```
